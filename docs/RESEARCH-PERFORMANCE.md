@@ -386,3 +386,23 @@ jsdom 通常比真浏览器慢。真正浏览器的那一层（布局、paint）
 **结论**：headless `--dump-dom` 只有 DOM 构建（DCL/load），**没有真实渲染管线** —— 布局/paint 这一层在这台机器上
 仍然**没有数据**。要测它需要：CDP 的 Performance trace，或带 GUI 的真实浏览器。
 把这条写成「未测」而不是拿 DCL/load 的数字冒充。
+
+## 十八、CDP：拿到真实 layout 数据（1.12.0）
+
+第 17 节说 `--dump-dom` 没有渲染管线（paint 0 条、rAF 0 帧、reflow 0.00ms）。这一轮换 **CDP**：
+`msedge --headless=new --remote-debugging-port` → WebSocket → `Performance.getMetrics`。**有数据**。
+
+| 📏 | 三次运行 | 说明 |
+|---|---|---|
+| Nodes | 247 | 三次一致 |
+| **LayoutCount** | **1** | 真实发生了一次 layout（dump-dom 模式是 0） |
+| **LayoutDuration** | **220–261 ms** | CDP 的 duration 单位是秒（0.22–0.26 s） |
+| RecalcStyleCount | 2 | |
+| RecalcStyleDuration | 3–5 ms | |
+| ScriptDuration | 0 | 静态页无脚本 |
+| TaskDuration | 257–297 ms | 约等于 LayoutDuration |
+| 截图（Page.captureScreenshot） | 37.2 KB PNG | 稳定，说明真的渲染出了帧 |
+
+**结论**：首屏里 **layout 是最大的一块** —— 220–261 ms。对比其它层：snapshot 0.5ms → JSON.parse 387µs → 筛选 60µs → React 挂载 33ms（jsdom）→ **layout 220–261ms**。
+
+**口径**：headless Edge + file:// + 冷启动 —— 不等于真 DSH 宿主（有 GPU 合成、可能有缓存/字体差异）。是数量级参考，不是把 headless 数字当宿主的。

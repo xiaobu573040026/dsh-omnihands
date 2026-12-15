@@ -14,6 +14,36 @@
 
 ---
 
+## [1.12.0] — 2026-12-16
+
+### 一句话
+
+用 CDP（Edge --remote-debugging + Performance.getMetrics）拿到了上一轮「测不到」的 **layout** 数据：LayoutCount=1、**LayoutDuration 220–261ms**、RecalcStyle 3–5ms —— 首屏里最大的一块。
+
+### Added
+
+- **`scripts/bench-cdp.mjs`**（`npm run bench:cdp`）：spawn Edge headless + CDP WebSocket → Page.navigate → load → Performance.getMetrics → Page.captureScreenshot。
+
+### 实测（三次）
+
+| 📏 | 值 |
+|---|---|
+| Nodes | 247 |
+| LayoutCount | 1 |
+| **LayoutDuration** | **220–261 ms** |
+| RecalcStyleCount / Duration | 2 / 3–5 ms |
+| ScriptDuration | 0 |
+| TaskDuration | 257–297 ms |
+| 截图 | 37.2 KB PNG |
+
+### 对比
+
+snapshot 0.5ms → parse 387µs → 筛选 60µs → React 挂载 33ms（jsdom）→ **layout 220–261ms**。
+**layout 是首屏最大的层**（headless 口径，非真宿主）。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.11.0`。
 ## [1.11.0] — 2026-12-16
 
 ### 一句话
