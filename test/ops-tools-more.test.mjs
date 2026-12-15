@@ -14,7 +14,7 @@ import { resultAction } from "../lib/ops/tools/result.js";
 import { batchAction } from "../lib/ops/tools/pathop.js";
 import { shAction } from "../lib/ops/tools/sh.js";
 import { graphAction } from "../lib/ops/tools/graph.js";
-import { parseNetstat } from "../lib/ops/tools/net.js";
+import { parseNetstat, httpProbe } from "../lib/ops/tools/net.js";
 import { gitAction } from "../lib/ops/tools/git.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -105,4 +105,24 @@ test("ultra_git: blame 单边行号生效（原来只给 startLine 会被静默�
   assert.equal(tail.lineCount, 2, "startLine 到文件末尾：2 行");
   const head = await gitAction({ cwd: ROOT, action: "blame", file: "package.json", endLine: 2 });
   assert.equal(head.lineCount, 2, "只给 endLine：前 2 行");
+});
+
+test("ultra_http: readBody 只读前 4000 字节（不再把整个响应读进内存）", async () => {
+  const http = await import("node:http");
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+    res.end("中".repeat(50000)); // 150000 字节
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  try {
+    const r = await httpProbe({ url: "http://127.0.0.1:" + port + "/", method: "GET", readBody: true, timeoutMs: 5000 });
+    assert.equal(r.ok, true);
+    assert.equal(r.bodyTruncated, true);
+    // 旧实现：res.text() 全量读入 + text.slice(0, 4000) 字符 = 4000 个中文字 = 12000 字节
+    assert.ok(Buffer.byteLength(r.body, "utf8") <= 4010, "预览按字节截断，不是按字符截断");
+    assert.ok(r.bodyBytes >= 4000, "bodyBytes 是已读字节数");
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
 });

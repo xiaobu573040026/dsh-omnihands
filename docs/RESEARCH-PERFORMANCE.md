@@ -738,3 +738,26 @@ function apply(ctx) {
 
 **「参数被静默忽略」是一类可检出的缺口**：对 `params.X` 的每个读取点，问「只给一半会怎样」——
 `&&` 连接的成对参数（startLine && endLine）、只在全量分支里用到的参数、`||` 默认值盖掉的真值，都是高发位置。
+
+---
+
+## 三十一、`httpProbe` 的「4KB 预览」不是读取上限 + DNS 串行（1.17.3）
+
+### 1. readBody 原来是全量读
+
+```js
+const text = await res.text();      // ← 整个响应体进内存
+body = text.slice(0, 4000);         // ← 只是显示截断
+```
+
+描述写「最多 4KB 预览」，实际一个 200 MB 响应会先被 `res.text()` 读完再切；而且 slice 按**字符**：
+中文 body 的 4000 字符 = 12000 字节。
+
+**修**：`res.body.getReader()` 流式读，累计到 4000 字节就 cancel；`body` 按字节解码截断，`bodyBytes` 改为已读字节数，`bodyTruncated` 表示是否还有更多。
+
+**证伪**：主集测试用 `"中".repeat(50000)`（150000 字节）——旧实现 body = 4000 字符 = **12000 字节**；
+新实现 body ≤ 4010 字节且 `bodyTruncated === true`。legacy 的 `bodyBytes === 10`（hello-body）仍过。
+
+### 2. tls dns 的 5 个 resolver 串行
+
+`for (const [key, fn] of jobs) await fn()` → 总时延 = 5 × RTT；改 `Promise.all(jobs.map(...))` → ≈ 1 × RTT（各 record 独立）。

@@ -14,6 +14,38 @@
 
 ---
 
+## [1.17.3] — 2026-12-16
+
+### 一句话
+
+`httpProbe` 的 `readBody:true` 原来 `await res.text()` 全量读入再 `slice(0, 4000)` 字符 —— 「最多 4KB 预览」只是显示截断；改成流式读前 4000 字节即 cancel。`tlsAction` 的 5 个 DNS resolver 串行 await → 并行。+1 测试 → **122/122**。
+
+### 缺口（1.17.2 之后）
+
+- `lib/ops/tools/net.js` httpProbe：`readBody:true` 时 `res.text()` 无上限（中文 body 的 4000 字符 = 12000 字节；大响应全读进内存）。
+- `lib/ops/tools/tls.js` dns：5 个独立 resolve 串行 await = 5×RTT。
+
+### Changed
+
+- httpProbe：`res.body.getReader()` 流式读前 4000 字节 → cancel；`body` 按字节截断（旧是按字符），`bodyBytes` = 已读字节数，`bodyTruncated` = 是否还有更多。
+- tlsAction dns：`Promise.all` 并行 5 个 resolver。
+- `test/ops-tools-more.test.mjs`：+1 条（150000 字节中文 body → body ≤ 4010 字节 + truncated true）→ 122 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **122/122**（+1）|
+| `npm run test:coverage` | 行 67.74% / 函数 64.63% / 分支 54.79% |
+| legacy `params.test.mjs` | httpProbe 旧断言仍过（bodyBytes 10）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.2`
+
+---
+
 ## [1.17.2] — 2026-12-16
 
 ### 一句话
