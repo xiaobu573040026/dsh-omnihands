@@ -14,6 +14,39 @@
 
 ---
 
+## [1.17.13] — 2026-12-21
+
+### 一句话
+
+`files.js` 47.33% → 补 1 条主集综合测试：`filesAction`（文本 + hex 视图）、`statAction`（hash）、`diffAction`（有差/相同/缺参）、`decodeBytes`（UTF-16LE BOM）、`sha256FileSync`。行 73.74→76.00、函数 69.12→71.74。
+
+### 缺口（1.17.12 之后）
+
+- `files.js` 行 47.33% / 函数 54.55%：`filesAction` / `statAction` / `diffAction` 在主集里没有执行（仅有 legacy）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 → 135 断言：
+  - `ultra_files` 文本读（totalLines 2、lines[0] 含 hello）+ hex 视图；
+  - `decodeBytes` UTF-16LE BOM → text "hi"；
+  - `ultra_stat` hash:true → bytes 12、sha256 与 `sha256FileSync` 一致；
+  - `ultra_diff` textA/textB → added 1/removed 1；相同 → identical true；
+  - 三者缺参（空 files / paths / 无 textA）→ ok:false。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **135/135**（+1）|
+| `npm run test:coverage` | 行 76.00% / 函数 71.74% / 分支 56.35% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.12`
+
+---
+
 ## [1.17.12] — 2026-12-21
 
 ### 一句话

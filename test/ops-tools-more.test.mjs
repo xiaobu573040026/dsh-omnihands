@@ -353,3 +353,37 @@ test("ultra_json: yaml 文件的 set 走 PyYAML 并回写", async () => {
   assert.equal(back.ok, true);
   assert.equal(back.value, 2);
 });
+
+test("ultra_files / ultra_stat / ultra_diff：编码探测、hash、diff 主集覆盖", async () => {
+  const { filesAction, statAction, diffAction, decodeBytes, sha256FileSync } = await import("../lib/ops/tools/files.js");
+  const d = sub("t14");
+  const fa = path.join(d, "a.txt");
+  fs.writeFileSync(fa, "hello\nworld\n");
+  const fr = filesAction({ files: [{ path: "a.txt" }], cwd: d });
+  assert.equal(fr.ok, true);
+  assert.equal(fr.read, 1);
+  assert.equal(fr.files[0].totalLines, 2);
+  assert.match(String(fr.files[0].lines[0]), /hello/);
+  const hex = filesAction({ files: [{ path: "a.txt", view: "hex" }], cwd: d });
+  assert.equal(hex.ok, true);
+  assert.equal(hex.files[0].view, "hex");
+  assert.ok(hex.files[0].lines.length > 0);
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hi", "utf16le")]);
+  const dec = decodeBytes(utf16);
+  assert.equal(dec.encoding, "utf16le");
+  assert.equal(dec.text, "hi");
+  const sr = statAction({ paths: ["a.txt"], cwd: d, hash: true });
+  assert.equal(sr.ok, true);
+  assert.equal(sr.entries[0].bytes, 12);
+  assert.match(sr.entries[0].sha256, /^[0-9a-f]{64}$/);
+  assert.equal(sr.entries[0].sha256, sha256FileSync(fa));
+  const dr = diffAction({ textA: "a\nb\nc\n", textB: "a\nB\nc\n", cwd: d });
+  assert.equal(dr.ok, true);
+  assert.equal(dr.identical, false);
+  assert.equal(dr.stat.added, 1);
+  assert.equal(dr.stat.removed, 1);
+  assert.equal(diffAction({ textA: "a\n", textB: "a\n", cwd: d }).identical, true);
+  assert.equal(filesAction({ files: [], cwd: d }).ok, false);
+  assert.equal(statAction({ paths: [], cwd: d }).ok, false);
+  assert.equal(diffAction({ cwd: d }).ok, false);
+});

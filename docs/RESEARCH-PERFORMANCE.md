@@ -944,6 +944,22 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 - `ultra_json` yaml：`y.yml` 的 set（PyYAML）→ get 读回 2。
 
 **结果**：行 72.71 → **73.74**，函数 68.49 → **69.12**；134/134。
+
+---
+
+## 四十一、`files.js` 47.33%：files / stat / diff 的主集覆盖（1.17.13）
+
+1.17.12 覆盖率表：`files.js` 行 47.33% / 函数 54.55% —— 主集里只有 writeAction 被跑过，
+`filesAction` / `statAction` / `diffAction` 只在 legacy。
+
+**测试**（+1 条综合）：
+- `ultra_files` 文本读（totalLines 2、lines[0] 含 hello）+ hex 视图；
+- `decodeBytes` UTF-16LE BOM → text "hi"；
+- `ultra_stat` hash:true → bytes 12、sha256 与 `sha256FileSync` 一致；
+- `ultra_diff` textA/textB → added 1 / removed 1；相同输入 → identical true；
+- 三者缺参（空 files / paths / 无 textA）→ ok:false。
+
+**结果**：行 73.74 → **76.00**（+2.26），函数 69.12 → **71.74**（+2.62）；135/135。
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。
