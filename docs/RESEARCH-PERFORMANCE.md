@@ -338,3 +338,26 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 |---|---|
 | 新测试（不同 base 并发 → setWorkspace 最大并发度 ≤1） | 100/100 |
 | 去掉屏障 | 99/100，恰好该测试失败 |
+
+## 十六、真实 React 渲染基线（1.10.0）
+
+之前「未测」的那一层（第 8 节标过的 React diff / 浏览器布局）—— 现在有真实 React 的数字了。
+
+**方法**：work/tmp 装 `react@19.3.1` + `react-dom` + `jsdom`；加载真的 `lib/client.js`（mock `window.__ModuleLoader__`），
+`apply(ctx)` 后取 `main` slot 的 `OmniHandsPanel`，用 `createRoot` + `act()` 挂载 —— 组件自己的 `useEffect` fetch snapshot（44.4KB）→ setState → 渲染。
+脚本：`scripts/bench-react.mjs`（`npm run bench:react`）。
+
+| 📏 | 值 |
+|---|---|
+| snapshot | 44.4 KB（与第 8 节一致） |
+| 首次挂载 + effect 数据渲染 | **32.8 ms** |
+| 中位 | 52.8 ms |
+| 20 次均值 | 82.8 ms |
+| 最大 | 377.3 ms |
+| 渲染后的 DOM | 6.1 KB / **97 个标签** |
+
+**口径说明**：这是 jsdom（Node 里的 DOM 模拟）+ React 19 的 `createRoot/act` —— **不是真实浏览器**，没有布局/绘制。
+jsdom 通常比真浏览器慢。真正浏览器的那一层（布局、paint）仍然未知。
+
+**对照**：服务端 snapshot 生成 0.5ms → JSON.parse 387µs → 筛选 3.8–60.8µs（第 8 节）；React 这一层 30–80ms —— **渲染是首屏的大头**，
+但几十毫秒一次 + 15 秒轮询，不是瓶颈。

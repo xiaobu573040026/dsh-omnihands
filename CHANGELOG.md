@@ -14,6 +14,39 @@
 
 ---
 
+## [1.10.0] — 2026-12-16
+
+### 一句话
+
+补上了之前一直标「未测」的层：**真实 React 渲染**。`npm run bench:react`（react 19.3.1 + jsdom）—— 首次挂载+effect 数据渲染 32.8ms，中位 52.8ms，DOM 97 标签。
+
+### Added
+
+- **`scripts/bench-react.mjs`**（`npm run bench:react`）：加载真 `lib/client.js`，`createRoot` + `act()` 挂 OmniHandsPanel，组件自己 fetch snapshot → 渲染。
+- 依赖装在 `work/tmp/react-bench`（项目仍零运行时依赖）。
+
+### 实测
+
+| 📏 | 值 |
+|---|---|
+| snapshot | 44.4 KB |
+| 首次挂载+数据渲染 | **32.8 ms** |
+| 中位 / 均值 / 最大 | 52.8 / 82.8 / 377.3 ms |
+| 渲染后 DOM | 6.1 KB / 97 标签 |
+
+**口径**：jsdom + React 19 的 createRoot/act —— 不是真实浏览器（无布局/绘制）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | 100/100 |
+| legacy | `npm run test:legacy` | 154/154 |
+| bench:react | `node scripts/bench-react.mjs` | 跑通，有数字 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.4`。
 ## [1.9.4] — 2026-12-16
 
 ### 一句话
