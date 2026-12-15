@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / node 22
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build extension + CLI
+        run: npm run build
+
+      - name: Protocol smoke test (mocked VS Code API)
+        run: npm run test
+
+      - name: Offline catalog / tool-schema checks
+        run: npm run test:offline
+
+      - name: CLI bridge test (real named pipe)
+        if: runner.os == 'Windows'
+        run: npm run test:cli
+
+      - name: Package the VSIX
+        run: npm run package
+
+      # End-to-end checks (`npm run e2e` / `npm run e2e:write`) need a real
+      # VS Code instance with the extension loaded and a live named pipe, so they
+      # stay a local step — see docs/WHEN-TO-USE.md, 「维护者自检」.

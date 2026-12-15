@@ -1,0 +1,136 @@
+// 增量同步本地工作区到 GitHub（REST API 通道）。
+//
+// 为什么不用 git push：本机到 github.com 的 TLS 被阻断（api.github.com 可达）。
+// 为什么不用 publish.mjs 的全量模式：那会把没变的文件也重传一遍，白吃限速配额。
+//
+// 做法：读远端 main 的树，与本地逐文件比 git blob sha1（"blob <len>\0<内容>"），
+// 只上传差异，最后用一棵完整的树做一次 commit（顺带删除远端多余文件）。
+import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import https from "node:https";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const OWNER = "xiaobu573040026";
+const REPO = "/repos/" + OWNER + "/dsh-omnihands";
+const TOKEN = process.env.GH_TOKEN || "";
+if (!TOKEN) { console.error("缺少 GH_TOKEN"); process.exit(1); }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const IGNORE = new Set([".git", "node_modules", "dist", "dist-test", ".ops-ultra"]);
+// 测试会把临时目录建在工作区里（.tmp-insight / .tmp-third …）。它们不是源码，
+// 之前漏了这一条，导致远端仓库收进了近 90 个测试残留文件。
+const IGNORE_PREFIX = ".tmp";
+const IGNORE_FILES = new Set([
+  ".publish-cache.json", ".publish.log", ".legacy-test.log",
+  ".legacy-result.json", ".sync.log", ".preview.html",
+]);
+
+function api(method, p, body, timeout = 120000) {
+  return new Promise((resolve) => {
+    const data = body === undefined ? null : JSON.stringify(body);
+    const req = https.request({ host: "api.github.com", path: p, method,
+      headers: Object.assign({ "user-agent": "omnihands-sync/1.0", authorization: "Bearer " + TOKEN,
+        accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+        data ? { "content-type": "application/json", "content-length": Buffer.byteLength(data) } : {}), timeout },
+      (res) => { let out = ""; res.setEncoding("utf8"); res.on("data", (c) => (out += c));
+        res.on("end", () => { let j; try { j = JSON.parse(out); } catch { j = out.slice(0, 400); } resolve({ status: res.statusCode, headers: res.headers, body: j }); }); });
+    req.on("timeout", () => { req.destroy(); resolve({ status: 0, body: "超时" }); });
+    req.on("error", (e) => resolve({ status: 0, body: "错误 " + e.code }));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+async function walk(dir, base = "", out = []) {
+  for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+    const rel = base ? base + "/" + e.name : e.name;
+    if (e.isDirectory()) {
+      if (IGNORE.has(e.name) || e.name.startsWith(IGNORE_PREFIX)) continue;
+      await walk(path.join(dir, e.name), rel, out);
+    } else if (!IGNORE_FILES.has(rel) && !/^\.(sync|legacy|preview|publish|scroll-test)/.test(rel) && !rel.endsWith(".tgz")) out.push(rel);
+  }
+  return out;
+}
+
+function blobSha(buf) {
+  return crypto.createHash("sha1").update("blob " + buf.length + "\0").update(buf).digest("hex");
+}
+
+const files = await walk(ROOT);
+const local = new Map();
+for (const rel of files) local.set(rel, await fs.readFile(path.join(ROOT, rel)));
+
+const head = await api("GET", REPO + "/git/ref/heads/main");
+const parent = head.status === 200 ? head.body.object.sha : null;
+const remoteTree = await api("GET", REPO + "/git/trees/" + (parent || "main") + "?recursive=1");
+if (remoteTree.status !== 200) { console.error("读远端树失败", remoteTree.status, JSON.stringify(remoteTree.body).slice(0, 200)); process.exit(1); }
+const remote = new Map(remoteTree.body.tree.filter((x) => x.type === "blob").map((x) => [x.path, x.sha]));
+
+const changed = [];
+const same = [];
+for (const [rel, buf] of local) {
+  const sha = blobSha(buf);
+  if (remote.get(rel) === sha) same.push(rel); else changed.push({ rel, buf, sha });
+}
+const removed = [...remote.keys()].filter((p) => !local.has(p));
+console.log("本地", local.size, "| 远端", remote.size, "| 未变", same.length, "| 变更", changed.length, "| 待删", removed.length);
+if (removed.length) console.log("待删:", removed.slice(0, 10).join(" "));
+
+const shas = new Map(same.map((rel) => [rel, remote.get(rel)]));
+let uploaded = 0;
+for (const item of changed) {
+  let attempt = 0;
+  for (;;) {
+    const r = await api("POST", REPO + "/git/blobs", { content: item.buf.toString("base64"), encoding: "base64" });
+    if (r.status === 201) { shas.set(item.rel, r.body.sha); uploaded++; break; }
+    attempt++;
+    if (r.status === 403 || r.status === 429) {
+      const wait = r.headers && r.headers["retry-after"] ? Number(r.headers["retry-after"]) * 1000 : Math.min(60000, 4000 * attempt);
+      process.stdout.write("限速，等 " + Math.round(wait / 1000) + "s … ");
+      await sleep(wait);
+      if (attempt > 8) { console.error("放弃 " + item.rel); break; }
+      continue;
+    }
+    console.error("失败 " + item.rel, r.status, JSON.stringify(r.body).slice(0, 120));
+    break;
+  }
+  await sleep(1200);
+}
+console.log("\n新增/更新 blob:", uploaded, "/", changed.length);
+if (shas.size !== local.size) { console.error("有文件没上传成功，重跑本脚本"); process.exit(2); }
+
+function buildTree(paths, prefix) {
+  const dirs = new Map(); const entries = [];
+  for (const p of paths) {
+    const rest = prefix ? p.slice(prefix.length + 1) : p;
+    const slash = rest.indexOf("/");
+    if (slash < 0) entries.push({ path: rest, mode: "100644", type: "blob", sha: shas.get(p) });
+    else {
+      const dir = rest.slice(0, slash);
+      if (!dirs.has(dir)) dirs.set(dir, []);
+      dirs.get(dir).push(p);
+    }
+  }
+  return { entries, dirs };
+}
+async function treeFor(paths, prefix = "") {
+  const { entries, dirs } = buildTree(paths, prefix);
+  for (const [dir, sub] of dirs) {
+    entries.push({ path: dir, mode: "040000", type: "tree", sha: await treeFor(sub, prefix ? prefix + "/" + dir : dir) });
+  }
+  const r = await api("POST", REPO + "/git/trees", { tree: entries });
+  if (r.status !== 201) throw new Error("建树失败 " + r.status + " " + JSON.stringify(r.body).slice(0, 200) + " @" + prefix);
+  return r.body.sha;
+}
+const rootSha = await treeFor([...local.keys()]);
+console.log("根树:", rootSha);
+
+const message = process.env.SYNC_MESSAGE || "chore: 同步工作区";
+const commit = await api("POST", REPO + "/git/commits", { message, tree: rootSha, parents: parent ? [parent] : [] });
+console.log("commit:", commit.status, commit.body && commit.body.sha);
+if (commit.status !== 201) { console.log(JSON.stringify(commit.body).slice(0, 300)); process.exit(3); }
+const ref = await api("PATCH", REPO + "/git/refs/heads/main", { sha: commit.body.sha });
+console.log("ref:", ref.status, ref.body && ref.body.object && ref.body.object.sha);

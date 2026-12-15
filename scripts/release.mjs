@@ -1,0 +1,95 @@
+// 发布一个版本：打 tag → 建 release → 挂 tgz 附件。一条命令做完，避免再漏。
+//
+// 为什么需要它：1.2.2 和 1.2.3 都同步了代码，却**没有 tag 也没有 release** ——
+// 因为那不是一条命令就能完成的动作，每次都要手写一遍 GitHub API 调用，
+// 漏掉其中一步不会被任何人发现（代码照样在 main 上）。
+// 交付模板的第 6 项是"发对应版本 release（挂附件）"，把它固化成脚本才算真的执行。
+//
+// 用法：
+//   node scripts/release.mjs --notes <notes.md> [--version 1.2.4]
+//   省略 --version 时读 package.json。
+import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import https from "node:https";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const TOKEN = process.env.GH_TOKEN || "";
+if (!TOKEN) { console.error("缺少 GH_TOKEN"); process.exit(1); }
+const OWNER = "xiaobu573040026";
+const NAME = "dsh-omnihands";
+const REPO = `/repos/${OWNER}/${NAME}`;
+
+const argv = process.argv.slice(2);
+const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
+const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
+const version = argOf("--version") || pkg.version;
+const tagName = "v" + version;
+const notesFile = argOf("--notes");
+const notes = notesFile ? readFileSync(notesFile, "utf8") : "见 CHANGELOG.md " + tagName;
+const title = argOf("--title") || tagName + " — " + (pkg.description || "").slice(0, 40);
+
+function api(method, p, body, timeout = 60000) {
+  return new Promise((resolve) => {
+    const data = body === undefined ? null : JSON.stringify(body);
+    const req = https.request({ host: "api.github.com", path: p, method,
+      headers: Object.assign({ "user-agent": "omnihands-release/1.0", authorization: "Bearer " + TOKEN,
+        accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+        data ? { "content-type": "application/json", "content-length": Buffer.byteLength(data) } : {}), timeout },
+      (res) => { let o = ""; res.setEncoding("utf8"); res.on("data", (c) => (o += c));
+        res.on("end", () => { let j; try { j = JSON.parse(o); } catch { j = o.slice(0, 300); } resolve({ status: res.statusCode, body: j }); }); });
+    req.on("timeout", () => { req.destroy(); resolve({ status: 0, body: "超时" }); });
+    req.on("error", (e) => resolve({ status: 0, body: "错误 " + e.code }));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+// 1) tag：已存在就跳过（幂等）
+const existingTag = await api("GET", `${REPO}/git/ref/tags/${tagName}`);
+if (existingTag.status === 200) {
+  console.log("tag 已存在:", tagName);
+} else {
+  const head = await api("GET", `${REPO}/git/ref/heads/main`);
+  if (head.status !== 200) { console.error("读 main 失败:", head.status); process.exit(1); }
+  const made = await api("POST", `${REPO}/git/refs`, { ref: `refs/tags/${tagName}`, sha: head.body.object.sha });
+  console.log("tag", tagName, "->", made.status === 201 ? "已创建" : JSON.stringify(made.body).slice(0, 160));
+}
+
+// 2) release：已存在就复用
+let release = await api("GET", `${REPO}/releases/tags/${tagName}`);
+if (release.status === 200) {
+  console.log("release 已存在:", release.body.html_url);
+} else {
+  release = await api("POST", `${REPO}/releases`, { tag_name: tagName, name: title, body: notes, draft: false, prerelease: false });
+  if (release.status !== 201) { console.error("建 release 失败:", release.status, JSON.stringify(release.body).slice(0, 200)); process.exit(1); }
+  console.log("release ->", release.body.html_url);
+}
+
+// 3) 附件：懒打包，同名已存在就跳过
+const tgz = `${NAME}-${version}.tgz`;
+const has = (release.body.assets || []).some((a) => a.name === tgz);
+if (has) {
+  console.log("附件已存在，跳过:", tgz);
+} else {
+  let packed = "";
+  try { packed = execFileSync("npm", ["pack", "--silent"], { cwd: ROOT, encoding: "utf8", timeout: 180000, shell: true }).trim().split("\n").pop(); }
+  catch (error) { console.error("npm pack 失败:", String(error && error.message).slice(0, 200)); process.exit(1); }
+  const buf = await fs.readFile(path.join(ROOT, packed));
+  const up = await new Promise((resolve) => {
+    const req = https.request({ host: "uploads.github.com",
+      path: `/repos/${OWNER}/${NAME}/releases/${release.body.id}/assets?name=${encodeURIComponent(packed)}`, method: "POST",
+      headers: { "user-agent": "omnihands-release/1.0", authorization: "Bearer " + TOKEN, accept: "application/vnd.github+json",
+        "content-type": "application/octet-stream", "content-length": buf.length }, timeout: 180000 },
+      (res) => { let o = ""; res.setEncoding("utf8"); res.on("data", (c) => (o += c));
+        res.on("end", () => { let j; try { j = JSON.parse(o); } catch { j = o.slice(0, 200); } resolve({ status: res.statusCode, body: j }); }); });
+    req.on("error", (e) => resolve({ status: 0, body: String(e) }));
+    req.write(buf);
+    req.end();
+  });
+  console.log("附件 ->", up.status === 201 ? up.body.name + " " + (up.body.size / 1024).toFixed(1) + "KB" : JSON.stringify(up.body).slice(0, 200));
+  await fs.rm(path.join(ROOT, packed), { force: true }); // 打包产物不进工作区
+}
+console.log("完成:", tagName);
