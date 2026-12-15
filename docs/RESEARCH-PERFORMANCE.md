@@ -361,3 +361,28 @@ jsdom 通常比真浏览器慢。真正浏览器的那一层（布局、paint）
 
 **对照**：服务端 snapshot 生成 0.5ms → JSON.parse 387µs → 筛选 3.8–60.8µs（第 8 节）；React 这一层 30–80ms —— **渲染是首屏的大头**，
 但几十毫秒一次 + 15 秒轮询，不是瓶颈。
+
+## 十七、布局/paint 层：headless 下测不到（1.11.0）
+
+1.10.0 的 bench:react 是 jsdom —— 没有布局引擎。这一轮试了**无头 Edge**（`msedge --headless=new --dump-dom`）。
+页面：`.preview.html`（已复刻宿主 centerCol/mainPanel 约束，158 节点 / 37.6 KB）。
+
+**能测到的**（`scripts/bench-paint.mjs`）：
+
+| 📏 | 三次运行 |
+|---|---|
+| DOMContentLoaded | 35 / 47 / 100 ms |
+| load | 257 / 270 / 368 ms |
+| 节点 / HTML | 158 / 37.6 KB（稳定） |
+
+**测不到的**（三次都一样）：
+
+| 📏 | 值 | 说明 |
+|---|---|---|
+| `performance.getEntriesByType('paint')` | **0 条** | 没有 first-paint / FCP 事件 |
+| requestAnimationFrame 帧 | **0 帧** | headless dump-dom 模式没有动画帧 |
+| 强制 reflow（先改样式再读 offsetHeight） | **0.00 ms** | 没有 layout 发生 |
+
+**结论**：headless `--dump-dom` 只有 DOM 构建（DCL/load），**没有真实渲染管线** —— 布局/paint 这一层在这台机器上
+仍然**没有数据**。要测它需要：CDP 的 Performance trace，或带 GUI 的真实浏览器。
+把这条写成「未测」而不是拿 DCL/load 的数字冒充。

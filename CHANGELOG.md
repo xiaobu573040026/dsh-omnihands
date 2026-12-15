@@ -14,6 +14,34 @@
 
 ---
 
+## [1.11.0] — 2026-12-16
+
+### 一句话
+
+用无头 Edge 试探布局/paint 层：能测到 DCL 35–100ms / load 257–368ms，但 headless `--dump-dom` 没有渲染管线（paint 0 条、rAF 0 帧、reflow 0ms）——**这层仍无数据**，如实写进报告。
+
+### Added
+
+- **`scripts/bench-paint.mjs`**：（先 `node scripts/preview.mjs`）用 `msedge --headless=new --dump-dom` 加载 .preview.html，读 Performance API。
+
+### 实测（三次）
+
+| 📏 | 值 |
+|---|---|
+| DOMContentLoaded | 35 / 47 / 100 ms |
+| load | 257 / 270 / 368 ms |
+| 节点 / HTML | 158 / 37.6 KB |
+| paint entries | 0 |
+| rAF 帧 | 0 |
+| 强制 reflow | 0.00 ms |
+
+### 结论
+
+headless dump-dom 只有 DOM 构建，没有布局/绘制。布局/paint 层仍标「未测」——要 CDP trace 或真 GUI 浏览器。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.10.0`。
 ## [1.10.0] — 2026-12-16
 
 ### 一句话
