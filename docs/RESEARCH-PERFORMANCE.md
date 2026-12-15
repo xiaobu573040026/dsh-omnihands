@@ -886,3 +886,15 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 `npm test` 126/126。
 
 **代价**：该测试 ~14s（Get-CimInstance / Get-NetTCPConnection 慢）—— 用 14s 换 2 个点的函数覆盖，划算。
+
+---
+
+## 三十七、`data.js` 16.17%：sqlite / hash 的主集测试（1.17.9）
+
+1.17.8 覆盖率表：`data.js` 行 16.17% / 函数 16.67% —— `dbAction` 与 `hashAction` 在主集里完全没跑过。
+
+**补 2 条主集测试**（Node 24 的 `node:sqlite` 可用，`DatabaseSync`）：
+- `ultra_db`：exec 无 confirm 拒绝 → exec(confirm) 建表 + 插两行 → tables → schema（2 列）→ query（rowCount 2，rows a/b）→ query 里写语句被拒（/只读/）；
+- `ultra_hash`：sha256(text) === sha256(file)、bytes=2、非法 algo 被拒。
+
+**结果**：行 70.62 → **71.44**，函数 66.29 → **66.88**；128/128。

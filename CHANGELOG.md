@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.9] — 2026-12-21
+
+### 一句话
+
+`data.js` 覆盖率 16.17% → 补 2 条主集测试：`ultra_db` 的 exec 建表 → tables/schema/query 读回 + query 拒写，`ultra_hash` 的 text/file sha256 一致 + 非法 algo 被拒。行 70.62→71.44、函数 66.29→66.88。
+
+### 缺口（1.17.8 之后）
+
+- `data.js` 16.17% / 函数 16.67%：`dbAction`（sqlite）与 `hashAction` 在主集里完全没跑过。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 128 断言：
+  - `ultra_db`：exec 无 confirm 拒绝 → exec 建表+插两行 → tables → schema（2 列）→ query（rowCount 2，rows a/b）→ query 里写语句被拒（/只读/）。
+  - `ultra_hash`：sha256(text) 与 sha256(file) 一致、bytes=2、非法 algo 被拒。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **128/128**（+2）|
+| `npm run test:coverage` | 行 71.44% / 函数 66.88% / 分支 55.36% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.8`
+
+---
+
 ## [1.17.8] — 2026-12-21
 
 ### 一句话

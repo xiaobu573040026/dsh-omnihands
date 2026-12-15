@@ -204,3 +204,42 @@ test("ultra_proc: list / find / tree / port 只读路径 + kill 拒绝分支", a
   const bad = await procAction({ action: "nope" });
   assert.equal(bad.ok, false);
 });
+
+test("ultra_db: exec 建表 → tables / schema / query 读回；query 拒写", async () => {
+  const { dbAction } = await import("../lib/ops/tools/data.js");
+  const d = sub("t8");
+  const db = path.join(d, "x.db");
+  const noConfirm = await dbAction({ action: "exec", db, sql: "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)" });
+  assert.equal(noConfirm.ok, false, "exec 无 confirm 应拒绝");
+  const exec = await dbAction({ action: "exec", db, confirm: true, sql: "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO t(name) VALUES ('a'),('b');" });
+  assert.equal(exec.ok, true);
+  const tables = await dbAction({ action: "tables", db });
+  assert.equal(tables.ok, true);
+  assert.deepEqual(tables.tables.map((x) => x.name), ["t"]);
+  const schema = await dbAction({ action: "schema", db, table: "t" });
+  assert.equal(schema.ok, true);
+  assert.equal(schema.columns.length, 2);
+  const q = await dbAction({ action: "query", db, sql: "SELECT name FROM t ORDER BY id" });
+  assert.equal(q.ok, true);
+  assert.equal(q.rowCount, 2);
+  assert.deepEqual(q.rows.map((x) => x.name), ["a", "b"]);
+  const denyWrite = await dbAction({ action: "query", db, sql: "INSERT INTO t(name) VALUES('c')" });
+  assert.equal(denyWrite.ok, false);
+  assert.match(String(denyWrite.reason), /只读/);
+});
+
+test("ultra_hash: text 与 file 的 sha256 一致 + 非法 algo 被拒", async () => {
+  const { hashAction } = await import("../lib/ops/tools/data.js");
+  const t = await hashAction({ algo: "sha256", text: "hi" });
+  assert.equal(t.ok, true);
+  assert.match(t.digest, /^[0-9a-f]{64}$/);
+  const d = sub("t9");
+  const fh = path.join(d, "h.txt");
+  fs.writeFileSync(fh, "hi");
+  const fr = await hashAction({ algo: "sha256", file: fh });
+  assert.equal(fr.ok, true);
+  assert.equal(fr.digest, t.digest);
+  assert.equal(fr.bytes, 2);
+  const bad = await hashAction({ algo: "md9", text: "x" });
+  assert.equal(bad.ok, false);
+});
