@@ -765,3 +765,22 @@ body = text.slice(0, 4000);         // ← 只是显示截断
 **发版观察（1.17.3 首发）**：`release.mjs` 的 test:legacy 门禁上 `regex: 带 BOM 的文件替换后仍保留 BOM` 失败过一次
 （AssertionError expected strictly equal → 大概率 `r.ok === false`，即 `atomicWrite` 的 `renameSync` 偶发失败进入 failures）。
 单独跑 1/1 通过；随后 `npm run test:legacy` 连跑 3 次 154/154 全过；重跑 release 后 4 关全过 —— 记为**偶发 flaky 观察项**，根因未抓到。
+
+---
+
+## 三十二、`!hasCommand("python")`：漏了 await 的早退分支（1.17.4）
+
+`hasCommand` 是 async，返回 Promise；`!Promise` 永远为 false —— 这个 `if` 的早退分支从写下那天起就没执行过。
+
+```js
+if (!hasCommand("python")) return { ok: false, reason: "本机没有 python，无法解析 YAML", install: "…" };
+```
+
+全仓 `hasCommand(` 的其它调用都带 await（caps.js:30、git.js:8、sense.js:70）；只有 `structured.js:168` 漏。
+
+**实测**（PATH 置空 + resetCommandCache → `structuredAction({action:"validate"})` 一个 .yaml）：
+- 旧：`reason: "python 处理 YAML 失败"`（没有 install 提示）
+- 新：`reason: "本机没有 python，无法解析 YAML"` + `install: winget install Python.Python.3.12`
+
+**教训**：`!fn()` 在 fn 为 async 时恒为 false —— 这类 bug 没有任何运行时报错，只是分支永远不走。
+可查法：对每个 `if (!xxx(` 看 xxx 是否 async（本仓已手工全查：仅此一处）。

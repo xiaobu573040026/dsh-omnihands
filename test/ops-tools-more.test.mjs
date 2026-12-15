@@ -126,3 +126,21 @@ test("ultra_http: readBody 只读前 4000 字节（不再把整个响应读进�
     await new Promise((r) => srv.close(r));
   }
 });
+
+test("ultra_json: 没有 python 时 YAML 校验明确报「本机没有 python」（hasCommand 要 await）", async () => {
+  const { resetCommandCache } = await import("../lib/ops/core/exec.js");
+  const d = sub("t7");
+  const yamlFile = path.join(d, "a.yaml");
+  fs.writeFileSync(yamlFile, "k: 1\n");
+  const oldPath = process.env.PATH;
+  process.env.PATH = "";
+  resetCommandCache();
+  try {
+    const r = await structuredAction({ action: "validate", file: yamlFile, cwd: d });
+    assert.equal(r.ok, false);
+    assert.match(String(r.reason), /本机没有 python/, "应命中 hasCommand 的早退分支并带安装提示");
+  } finally {
+    process.env.PATH = oldPath;
+    resetCommandCache();
+  }
+});

@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.4] — 2026-12-16
+
+### 一句话
+
+`structured.js` 的 `if (!hasCommand("python"))` 漏了 `await` —— `hasCommand` 是 async 返回 Promise，`!Promise` 恒 false，「本机没有 python」的早退分支永远不触发；没有 python 时 YAML 校验只报含糊的「python 处理 YAML 失败」。修后给出原因 + 安装命令。+1 测试 → **123/123**。
+
+### 缺口（1.17.3 之后，代码审查发现）
+
+- `lib/ops/tools/structured.js:168`：`!hasCommand("python")` 未 await（全仓唯一一处）。PATH 没有 python 时旧返回 reason "python 处理 YAML 失败"，无 install 提示。
+
+### Fixed
+
+- `structured.js`：`!(await hasCommand("python"))` → 返回「本机没有 python，无法解析 YAML」+ `install: winget install Python.Python.3.12`。
+- `test/ops-tools-more.test.mjs`：+1 条（PATH 置空 + resetCommandCache → validate .yaml → reason 匹配 /本机没有 python/）→ 123 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **123/123**（+1）|
+| `npm run test:coverage` | 行 67.84% / 函数 64.97% / 分支 54.85% |
+| 修前/修后 | 修前失败 actual: 'python 处理 YAML 失败'；修后通过 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.3`
+
+---
+
 ## [1.17.3] — 2026-12-16
 
 ### 一句话
