@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.1] — 2026-12-16
+
+### 一句话
+
+修掉 `test-home.mjs` 的并发竞态：`test:coverage` 5 次里 2 次因 `EPERM ...\test\.test-home\omnihands` 整文件失败（1.17.0 那次 fail 1 的根因）；改成每个测试进程 mkdtemp 独立 `DSH_HOME` 后 **5/5 全绿**。
+
+### 缺口（1.17.0 之后）
+
+- `test:coverage` 偶发 fail 1（pass 118/119），重跑不复现 → 上轮记为 flaky 观察项。
+
+### Fixed
+
+- `test/test-home.mjs`：原来每个测试文件 `import` 时都 `rmSync(.test-home/omnihands)` + `mkdirSync`。`node --test` 默认按文件并发，两个进程同时删/建同一目录 → Windows 偶发 `EPERM`，整个 `ops-write-e2e.test.mjs` 文件级失败（并连带报 61.58% 行覆盖 < 65% 阈值）。
+- 改：每个测试进程 `mkdtempSync(path.join(BASE, "home-"))` 一个独立 `DSH_HOME`，exit 时各删各的；`.test-home/omnihands` 不再共享。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| 修复前 5 次 `test:coverage` | 2 次失败（run2 / run5，同为 `EPERM ... .test-home\omnihands` → `ops-write-e2e` 文件 fail，tests 114）|
+| 修复后 5 次 `test:coverage` | **5/5 exit 0**：119/119，行 67.40% / 分支 54.47% / 函数 64.51% |
+| `npm test` | 119/119 |
+| 发版门禁 | 4 关（test / test:legacy / check / test:coverage）|
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.0` 或直接 checkout `v1.17.0` 的 tag；本版只改测试基建，不改运行期代码。
+
+---
+
 ## [1.17.0] — 2026-12-16
 
 ### 一句话

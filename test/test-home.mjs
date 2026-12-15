@@ -9,8 +9,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// 2026-12-16（1.17.1）：并发竞态修复。
+// 原来每次 import 都 rmSync(".test-home/omnihands") + mkdirSync —— node --test 默认并发跑
+// 多个测试文件，两个进程同时删/建同一个目录，Windows 上偶发 EPERM → 整个文件 fail。
+// （1.17.0 一次 coverage fail 1；5 次复现里 2 次都是它，见 RESEARCH 第 29 节）
+// 改：每个测试进程 mkdtemp 一个独立 HOME，各删各的，不共享目录。
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const HOME = path.join(HERE, ".test-home");
-fs.rmSync(path.join(HOME, "omnihands"), { recursive: true, force: true });
-fs.mkdirSync(HOME, { recursive: true });
+const BASE = path.join(HERE, ".test-home");
+fs.mkdirSync(BASE, { recursive: true });
+const HOME = fs.mkdtempSync(path.join(BASE, "home-"));
 process.env.DSH_HOME = HOME;
+process.on("exit", () => { try { fs.rmSync(HOME, { recursive: true, force: true }); } catch { /* ignore */ } });

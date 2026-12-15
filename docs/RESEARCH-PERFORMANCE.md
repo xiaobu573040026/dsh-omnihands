@@ -671,3 +671,36 @@ function apply(ctx) {
 4. 这个「例外清单」有没有到期日？—— `IGNORE_FILES` 一类，每加一项就问「不加会怎样」。
 
 **一句话**：规则写一半，比没有规则更贵 —— 它让人以为已经盖住了，于是没人再查。
+
+---
+
+## 二十九、`test:coverage` 的 flaky：不是断言，是共享目录（1.17.1）
+
+1.17.0 报告留了一个「待观察」：`test:coverage` 出过一次 fail 1，重跑 3 次未复现。
+本轮按约定跑 5 次、每次存盘 → **2 次 fail**（run 2 / run 5），失败面完全一样：
+
+```
+ℹ tests 114 | ℹ pass 113 | ℹ fail 1
+✖ test\ops-write-e2e.test.mjs
+ℹ Error: EPERM, Permission denied: ...\test\.test-home\omnihands
+ℹ Error: 61.58% line coverage does not meet threshold of 65%.
+```
+
+**根因**（不是断言，是清理）：
+- `test/test-home.mjs` 每次 import 都 `rmSync(path.join(HERE, ".test-home", "omnihands"), {recursive:true, force:true})` + `mkdirSync(HOME)`；
+- `node --test` 默认**按文件并发**（6 个测试文件 ≈ 6 个进程）；
+- state.js 把状态放在 `DSH_HOME/omnihands` → 两个进程同时删/建同一目录 → Windows 上 `EPERM` → 该进程在 import 阶段就抛错 → 整个测试文件 fail（119 → 114 条）。
+
+**修复**：每个测试进程 `mkdtempSync(path.join(BASE, "home-"))` 一个独立 `DSH_HOME`，exit 时删自己那个。旧 `omnihands` 目录不再被任何进程使用。
+
+**证伪**：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| 5 次 `test:coverage` | 2 次 EPERM fail | **5/5 exit 0** |
+| 失败位置 | `test-home.mjs` import 时（文件级） | — |
+| 每次 tests | 114（fail 时）/ 119 | 119 ×5 |
+
+修复前 ~40% 失败率（2/5）；修复后 5 连过 —— 若失败率没变，5 连过概率约 0.6^5 ≈ 8%。
+
+**判据**：共享可写目录是测试并发的地雷 —— **每个测试进程自己的目录**（`mkdtemp`）比「删了再建同名目录」可靠。
