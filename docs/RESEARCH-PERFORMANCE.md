@@ -205,3 +205,20 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 搜索那 60.8 µs 是唯一看起来偏大的（比空筛选慢 16×），但 0.06 ms 用户无感，不为它改代码。
 
 **未测（明确标注）**：真实 React diff / 浏览器布局。本机没有 react-dom，`client.js` 的 Panel 组件 也不导出（只在 `factory(require)` 内部），要测需要在 DSH 客户端运行时里插桩。这一层目前无数据。
+
+## 九、VS Code 桥的并发语义（1.6.0）
+
+此前 59 个 `vscode_*` 工具全部 exclusive —— 因为「桥是单连接 NDJSON，并发会交错」只是推断，没测过。
+
+**实测（DSH 0.3.0-rc.2，VS Code 1.150.0，warm 状态）**：
+
+| 📏 | 单次 | 两个并发 | 比值 | 判定 |
+|---|---|---|---|---|
+| 冷启动（首次） | 948 ms | 663 ms | 0.70× | 并行 |
+| **warm** | 209 ms | 186 ms | **0.89×** | **并行** |
+
+**机制**：MCP 客户端用 `pending: Map<id, ...>` 按 id 分发响应（`lib/vscode/mcp.js:59`），vsab-cli 的 `void dispatch(json)` 对单条请求不 await（`vsab-cli.cjs:1012`）。所以桥本身能并发。
+
+**据此放开**：`vscode_*` 的 `isConcurrencySafe` 从写死 `false` 改为 `risk.hints.readOnlyHint === true` —— **30 个只读 vscode 工具**（get_* / list_* / search_* / read_* / find_* …）进并行组，29 个写/执行类（rename / applyEdit / executeCommand / debug_* …）保持 exclusive。
+
+**总量**：可并行 **49 / 96**（ops 19 + vscode 30）。

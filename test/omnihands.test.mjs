@@ -940,3 +940,29 @@ test("并发调用同一个只读工具不会互相破坏（同批 Promise.all�
   assert.equal(results.length, 3);
   assert.ok(results.every((r) => r && r.ok === true), JSON.stringify(results.map(r => r.ok)));
 });
+
+// ---------- 并发：vscode 只读工具（2026-12-15 桥并发实测后放开） ----------
+test("vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (def) => { defs.set(def.name, def); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const vs = ["get_diagnostics", "read_files", "list_workspaces", "rename_symbol", "apply_edit", "execute_command", "debug_start"];
+  const fakeBridge = {
+    tools: vs.map((n) => ({ name: n, title: n, description: "d", inputSchema: { type: "object" } })),
+    status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "connected" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  // vscode 工具是在 bridge.connect() 之后的微任务里注册的（syncVscodeTools 不随 apply 同步跑）
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(defs.has("vscode_get_diagnostics"), "vscode 工具应已注册");
+  // 只读：并行
+  assert.equal(defs.get("vscode_get_diagnostics").isConcurrencySafe(), true, "get_diagnostics 是只读");
+  assert.equal(defs.get("vscode_read_files").isConcurrencySafe(), true, "read_files 是只读");
+  assert.equal(defs.get("vscode_list_workspaces").isConcurrencySafe(), true, "list_workspaces 是只读");
+  // 写/执行：独占
+  for (const name of ["vscode_rename_symbol", "vscode_apply_edit", "vscode_execute_command", "vscode_debug_start"]) {
+    assert.equal(defs.get(name).isConcurrencySafe(), false, name + " 必须独占");
+  }
+});

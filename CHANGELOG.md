@@ -14,6 +14,47 @@
 
 ---
 
+## [1.6.0] — 2026-12-15
+
+### 一句话
+
+实测了 VS Code 桥的并发语义（**warm 两个并发 0.89×** —— 并行），把 30 个只读 `vscode_*` 工具从 exclusive 放开到并行。可并行从 **19/96 → 49/96**。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 94/94 · legacy 154/154 · check 14 入口 |
+| VS Code | 1.150.0 | 桥连上，并发测量在此环境 |
+| Windows 11（22631） | — | |
+
+### Changed
+
+- **`vscode_*` 的 `isConcurrencySafe`**：从写死 `false` 改为 `risk.hints.readOnlyHint === true`。
+  - 30 个只读（get_*/list_*/search_*/read_*/find_*…）进并行组
+  - 29 个写/执行（rename / applyEdit / executeCommand / debug_*…）保持 exclusive
+
+### 测量（为什么敢放开）
+
+| 📏 | 单次 | 两个并发 | 比值 |
+|---|---|---|---|
+| 冷启动（首次） | 948 ms | 663 ms | 0.70× |
+| **warm** | 209 ms | 186 ms | **0.89×** |
+
+机制：MCP 客户端 `pending: Map<id, …>` 按 id 分发（`lib/vscode/mcp.js:59`）；vsab-cli 的 `void dispatch(json)` 对单条不 await（`vsab-cli.cjs:1012`）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **94/94** ✅（+1：vscode 只读 true / 写 false） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 桥并发 | `Promise.all` 两个 `vscode_list_workspaces` | warm 0.89× → 并行 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.5.0`。state.json 未变。
 ## [1.5.0] — 2026-12-15
 
 ### 一句话
