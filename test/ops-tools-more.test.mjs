@@ -144,3 +144,16 @@ test("ultra_json: 没有 python 时 YAML 校验明确报「本机没有 python�
     resetCommandCache();
   }
 });
+
+test("renameWithRetry: 瞬态 EPERM 重试后成功，ENOENT 立即抛", async () => {
+  const { renameWithRetry } = await import("../lib/ops/core/rename.js");
+  let calls = 0;
+  const flaky = () => { calls++; if (calls < 3) { const e = new Error("busy"); e.code = "EPERM"; throw e; } };
+  const ok = renameWithRetry("a", "b", { rename: flaky, sleep: () => {} });
+  assert.equal(ok, true);
+  assert.equal(calls, 3, "EPERM 两次后第三次成功");
+  let n = 0;
+  const enoent = () => { n++; const e = new Error("missing"); e.code = "ENOENT"; throw e; };
+  assert.throws(() => renameWithRetry("a", "b", { rename: enoent, sleep: () => {} }), /missing/);
+  assert.equal(n, 1, "非瞬态错误不重试");
+});

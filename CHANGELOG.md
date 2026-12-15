@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.5] — 2026-12-21
+
+### 一句话
+
+5 处原子写都在用「tmp + rename」但**只试一次**：Windows 上 rename 偶发 EPERM/EBUSY（杀软/索引器占着），一次失败整个替换报错。抽出共享 `renameWithRetry`（50/100/200/400ms 退避，仅对瞬态错误码），5 处全部接上。+1 测试 → **124/124**。
+
+### 缺口（1.17.4 之后）
+
+- `scan.js` `atomicWrite` / `regex.js` `atomicWrite` / `structured.js` set+convert / `encoding.js` `writeAtomic` / `state.js` `writeState`：`fs.renameSync(tmp, target)` 只调一次，没有重试。
+- 1.17.3 首发 test:legacy 门禁 BOM 测试偶发失败（重跑不复现）的疑似根因。
+
+### Changed
+
+- 新增 `lib/ops/core/rename.js`：`renameWithRetry(from, to, {tries, rename, sleep})` —— EPERM/EBUSY/EACCES/ENOTEMPTY 退避重试（5 次），ENOENT/EXDEV 立即抛；选项可注入便于测试。
+- 5 处调用点全部改走它（行为不变，仅在瞬态失败时多等 1.5s 总预算）。
+- `test/ops-tools-more.test.mjs`：+1 条（EPERM 两次后第 3 次成功；ENOENT 只调 1 次）→ 124 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **124/124**（+1）|
+| `npm run test:coverage` | 行 67.93% / 函数 64.92% / 分支 54.97% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.4`
+
+---
+
 ## [1.17.4] — 2026-12-16
 
 ### 一句话

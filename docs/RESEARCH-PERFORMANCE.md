@@ -784,3 +784,31 @@ if (!hasCommand("python")) return { ok: false, reason: "本机没有 python，�
 
 **教训**：`!fn()` 在 fn 为 async 时恒为 false —— 这类 bug 没有任何运行时报错，只是分支永远不走。
 可查法：对每个 `if (!xxx(` 看 xxx 是否 async（本仓已手工全查：仅此一处）。
+
+---
+
+## 三十三、rename 只试一次：5 处原子写统一加重试（1.17.5）
+
+1.17.3 首发 test:legacy 门禁上 `regex: 带 BOM 的文件替换后仍保留 BOM` 挂过一次（重跑 3 次不复现）。
+顺着这一带看，全仓 5 处原子写都是「tmp + rename」：
+
+| 文件 | 函数 |
+|---|---|
+| `lib/ops/core/scan.js` | `atomicWrite`（files.js / replace.js 用） |
+| `lib/ops/tools/regex.js` | `atomicWrite` |
+| `lib/ops/tools/structured.js` | set / convert |
+| `lib/ops/tools/encoding.js` | `writeAtomic` |
+| `lib/state.js` | `writeState` |
+
+共同点：`fs.renameSync(tmp, target)` **只调一次**。Windows 上 rename 偶发 EPERM/EBUSY（杀软 / 索引器占着文件），
+一次失败整个替换报错 → BOM 测试 `r.ok === false` → AssertionError。
+
+**修**：新增 `lib/ops/core/rename.js` 的 `renameWithRetry`：
+- 只对瞬态码 EPERM / EBUSY / EACCES / ENOTEMPTY 重试，5 次，退避 50/100/200/400ms（总预算 750ms）；
+- ENOENT / EXDEV 立即抛（错误不会变好）；
+- `rename` / `sleep` / `tries` 可注入 → 可测。
+
+**证伪**：无法稳定复现那个 flake；能证明的是「瞬态 EPERM 两次后第 3 次成功、ENOENT 只调 1 次」（单测）。
+`npm test` 124/124；覆盖率 67.93 / 64.92 / 54.97。
+
+**说明**：把一次偶发从「整个替换失败」降为「最多多等 750ms」；成功路径行为不变。
