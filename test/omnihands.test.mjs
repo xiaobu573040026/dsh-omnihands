@@ -966,3 +966,16 @@ test("vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive", asy
     assert.equal(defs.get(name).isConcurrencySafe(), false, name + " 必须独占");
   }
 });
+
+// ---------- taint 桶有上限（2026-12-16） ----------
+// 此前 taints 是 Map 无界增长：长期运行的实例（几十上百个会话）会让它一直变大，
+// 而 taintOf() 无 key 的聚合还要遍历整张表。现在按插入序 FIFO 淘汰，容量 200。
+test("taint 桶有上限：300 个会话只留最近 200，最旧被淘汰", () => {
+  resetTaint();
+  for (let i = 0; i < 300; i += 1) noteExecution("ultra_http", {}, "sess-" + i);
+  const agg = taintOf();
+  assert.equal(agg.sessions, 200, "聚合应只看到 200 个活跃会话，实际 " + agg.sessions);
+  assert.equal(taintOf("sess-299").active, true, "最新的会话应在");
+  assert.equal(taintOf("sess-0").active, false, "最旧的会话应被淘汰");
+  resetTaint();
+});

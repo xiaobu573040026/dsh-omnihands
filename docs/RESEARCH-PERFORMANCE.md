@@ -222,3 +222,31 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 **据此放开**：`vscode_*` 的 `isConcurrencySafe` 从写死 `false` 改为 `risk.hints.readOnlyHint === true` —— **30 个只读 vscode 工具**（get_* / list_* / search_* / read_* / find_* …）进并行组，29 个写/执行类（rename / applyEdit / executeCommand / debug_* …）保持 exclusive。
 
 **总量**：可并行 **49 / 96**（ops 19 + vscode 30）。
+
+## 十、无界增长与「只凭推断」的假设（1.7.0）
+
+### 10.1 taint 桶的无界增长
+
+`lib/guard.js` 的 `taints: Map<sessionKey, entry>` 此前没有上限、没有淘汰。
+长期运行的实例（几十上百个会话）会让这张表一直变大；`taintOf()`（无 key）
+每次还要遍历整张表并做 `all.includes`（O(n²)）。
+
+改：容量 200，Map 的插入序 FIFO 淘汰最旧会话；聚合改用 Set（O(n)）。
+
+| 📏 | 值 |
+|---|---|
+| 300 个会话写入 | 1.5 ms |
+| 聚合看到会话数 | 200（不再是 300） |
+| `taintOf()` 无 key | 20.4 µs/次 |
+
+### 10.2 一个拍脑袋的上限（已删）
+
+同一次改动里我给 `entry.tools` 也加了个 `MAX_TAINT_TOOLS = 32` 的截断 —— 然后发现
+`TAINT_SOURCES` 目前只有 13 个名字，这个截断永远触发不到。已删，并在注释里写清理由。
+
+### 10.3 被量过但决定不改的
+
+| 📏 | 值 | 为什么不改 |
+|---|---|---|
+| `flushStats` 落盘 | 5.65 ms / 2 秒一次（0.28% 时间） | 要改异步写盘得处理与 `patchState` 的交错，风险 > 收益 |
+| 面板搜索 60.8 µs | 0.06 ms | 用户无感 |
