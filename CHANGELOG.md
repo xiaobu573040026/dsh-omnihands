@@ -14,6 +14,32 @@
 
 ---
 
+## [1.9.1] — 2026-12-16
+
+### 一句话
+
+修 1.9.0 的 sweep 太积极：它把**当前目标**也清掉了，破坏了 `prune` 与 `took-over-expired` 两个语义（legacy 152/154）。现在 sweep 跳过当前目标。
+
+### 失效现象（1.9.0 上）
+
+- `result: prune 清掉过期快照`：put(ttlMs=1) 之后 sweep 立刻把它删了 → 稍后 prune 找不到 → `pruned=0`
+- `lock: 过期锁可被抢占`：acquire 时 sweep 先删了过期锁 → 读不到 `prev` → 返回 `acquired` 而不是 `took-over-expired`
+
+### 改
+
+- `result.js`：`sweepExpired(base, limit, excludeId)` —— put 时传自己的 `body.id`
+- `lock.js`：`sweepExpiredLocks(dir, limit, excludeFile)` —— acquire 时传 `path.basename(file)`
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | 98/98 ✅ |
+| legacy | `npm run test:legacy` | **154/154 ✅**（1.9.0 上是 152/154） |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.0`（但 1.9.0 的 legacy 有两个失败）。
 ## [1.9.0] — 2026-12-16
 
 ### 一句话

@@ -287,5 +287,8 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 
 **测量**：`result.put` 的返回里带 `purged`（0 时不出现该键）；lock 的 `acquired`/`renewed` 同理。
 
+**1.9.1 修正**：sweep 会跳过**当前目标**（result 的 `body.id`、lock 的 `file`）—— 1.9.0 的 sweep 连当前目标也删，
+破坏了 `prune` 与 `took-over-expired` 两个语义（legacy 152/154 → 154/154）。
+
 **测试**：手工构造一个过期结果文件 → put → 断言 `purged >= 1` 且文件消失；
 锁：acquire 后把 `at` 改成 0 → acquire 另一个目标 → 断言过期锁文件被删。
