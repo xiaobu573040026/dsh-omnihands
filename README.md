@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.0-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.3.0-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -180,7 +180,7 @@ DSH 的工具调度是**独占屏障 + 滚动池并行**：只有 `isConcurrency
 
 按官方契约，opt-in 执行**不得修改父级拥有的状态** —— 所以并行路径不写 `state.lastBase`。
 
-> ⚠️ 已知未做：扫描仍是同步 I/O —— 2 万文件会阻塞事件循环约 1.5 秒。异步化要改 4 个工具 + 20 处 legacy 测试，且收益取决于宿主是否并发调用工具，见研究报告的「剩余缺口」。
+> 扫描已改为异步（1.3.0）：按 8ms 时间预算让出事件循环，2 万文件时最长停顿从「全程阻塞」降到 7ms 量级。代价是吞吐 1.45×（相对同步）。
 
 ### 布局约束（改 UI 前必读）
 

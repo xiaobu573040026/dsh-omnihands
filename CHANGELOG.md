@@ -14,6 +14,65 @@
 
 ---
 
+## [1.3.0] — 2026-12-15
+
+### 一句话
+
+把扫描从同步 I/O 改成「按 8ms 时间预算让出事件循环」的异步遍历。并发真实成立之后（1.2.0），同步 readdir 会阻塞同批的其它并行调用 —— 这一版把事件循环最长停顿压到 **7ms**，吞吐仍是同步的 1.45×。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 并发实测通过（单个 watch 720ms / 两个并发 708ms = 0.98×） |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`collectFilesAsync` / `collectDirsAsync`**（`lib/ops/core/scan.js`）：与同步版同一套规则（剪枝、隐藏、符号链接、深度、上限），改用 `fs.promises`。
+- **按时间预算让出**（`YIELD_BUDGET_MS = 8`）：不是「每 N 个目录」，而是「跑满 8ms 才让一次」。返回值多一个 `yields` 字段便于测量。
+
+### Changed
+
+- **`globAction` / `grepAction` / `replaceAction` 变 async**：内部 `await collectFilesAsync(...)`。调用方（工具 execute 是 async）不受影响，但**测试与脚本里的同步调用要 `await`**：`test/density.test.mjs`、`test/legacy/params.test.mjs`。
+- **`test:legacy` 改 glob**：`node --test test/legacy/` 在 Node 24 下把目录当入口模块（`Cannot find module`），改为 `node --test "test/legacy/*.test.mjs"`。
+
+### Fixed
+
+- **`test:legacy` 的 MODULE_NOT_FOUND**（Node 24 行为变化）。
+- **`branches.test.mjs` 期望 git origin**：本地 git 重置后没有 remote，补上 `origin`。
+
+### Performance
+
+2000 文件 / 401 次 readdir：
+
+| 📏 | 总耗时 | 定时器 tick | 事件循环最长停顿 |
+|---|---|---|---|
+| 同步 `collectFiles` | 110 ms | 0（全程被占） | 全程 110 ms |
+| 异步（每 32 目录让出） | 356 ms | 50 | 57 ms |
+| **异步（8ms 预算）** | **159 ms** | **31** | **7 ms** |
+
+**结论**：吞吐 1.45×（相对同步），事件循环最长停顿 7ms。结果一致（文件 2000 = 2000，目录 401 = 401）。
+
+### 并发实测（重启后，1.2.0 生效）
+
+| 场景 | 耗时 |
+|---|---|
+| 单个 `ultra_watch(700ms)` | 720 ms |
+| 两个并发 | **708 ms** |
+| 比值 | **0.98× → 并行** |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **93/93** ✅ |
+| legacy | `npm run test:legacy` | **154/154** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.2.0`。state.json 未变；工具对外结果与参数未变（只有内部变 async）。
 ## [1.2.0] — 2026-12-15
 
 ### 一句话

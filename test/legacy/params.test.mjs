@@ -34,22 +34,22 @@ test("hash: 非法 algo 被拒绝并列出支持项", async () => {
 });
 
 test("grep: files_with_matches 只给路径，count/summary 给每文件计数", async () => {
-  const fwm = grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "files_with_matches" });
+  const fwm = await grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "files_with_matches" });
   assert.equal(fwm.ok, true);
   assert.equal(fwm.outputMode, "files_with_matches");
   assert.ok(fwm.matches.length >= 5);
   assert.ok(fwm.matches.every((m) => typeof m.path === "string" && m.text === undefined));
 
-  const cnt = grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "count" });
+  const cnt = await grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "count" });
   assert.equal(cnt.ok, true);
   assert.ok(cnt.matches.every((m) => Number.isInteger(m.count) && m.count >= 1));
-  const sum = grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "summary" });
+  const sum = await grepAction({ cwd: here, pattern: "export function", glob: ["lib/ops/tools/*.js"], outputMode: "summary" });
   assert.equal(sum.ok, true);
   assert.equal(sum.matches.length, cnt.matches.length);
 });
 
 test("glob: sort=modified 与 outputMode=both 都生效", async () => {
-  const r = globAction({ cwd: here, pattern: ["lib/ops/tools/*.js"], sort: "modified", outputMode: "both", limit: 5 });
+  const r = await globAction({ cwd: here, pattern: ["lib/ops/tools/*.js"], sort: "modified", outputMode: "both", limit: 5 });
   assert.equal(r.ok, true);
   assert.equal(r.sort, "modified");
   const ms = r.matches.map((m) => m.modifiedMs);

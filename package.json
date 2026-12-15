@@ -1,7 +1,7 @@
 {
   "name": "dsh-omnihands",
-  "version": "1.2.0",
-  "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，零运行时依赖 + 自带 MCP 客户端）+ 五视图控制面板 + MCP 四提示词风险注解 + Lethal Trifecta + 会话级 taint + 按类限流 + 脱敏记录 + 卡片投影 + 全局观测；只读工具 opt-in 并行。实测 DSH 0.3.0-rc.2 / Windows 11；热路径 57µs→8µs，93 断言。",
+  "version": "1.3.0",
+  "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，零运行时依赖 + 自带 MCP 客户端）+ 五视图控制面板 + 风险注解 + Lethal Trifecta + 会话级 taint + 限流 + 脱敏记录 + 卡片投影 + 全局观测；只读工具 opt-in 并行，扫描按 8ms 时间预算让出事件循环。实测 DSH 0.3.0-rc.2 / Windows 11；93 断言。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -21,7 +21,7 @@
     "build": "node scripts/build-client.mjs",
     "check": "node --check lib/index.js && node --check lib/bridge.js && node --check lib/state.js && node --check lib/catalog.js && node --check lib/guard.js && node --check lib/history.js && node --check lib/export.js && node --check lib/cards.js && node --check lib/vscode/mcp.js && node --check lib/vscode/bridge.js && node --check lib/client.js && node --check scripts/publish.mjs && node --check scripts/sync.mjs && node --check scripts/selfcheck.mjs",
     "test": "node --test test/omnihands.test.mjs test/client-slots.test.mjs test/density.test.mjs",
-    "test:legacy": "node --test test/legacy/",
+    "test:legacy": "node --test \"test/legacy/*.test.mjs\"",
     "selfcheck": "node scripts/selfcheck.mjs",
     "prepack": "node scripts/build-client.mjs",
     "release": "node scripts/release.mjs",
