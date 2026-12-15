@@ -14,6 +14,46 @@
 
 ---
 
+## [1.17.0] — 2026-12-16
+
+### 一句话
+
+把 6 个仍只被「注册」的 ops 工具拉进主集端到端测试（`test/ops-tools-more.test.mjs`，+6 断言，**119/119**）；行覆盖 62.24% → **67.40%**、函数 59.29% → **64.51%**；`test:coverage` 进入发版门禁（preflight 4 关），阈值抬到 65 / 62。
+
+### 缺口（1.16.0 之后）
+
+- `ultra_table` / `ultra_json` / `ultra_result` / `ultra_batch` / `ultra_sh` / `ultra_graph` 在主集里仍只有注册检查（覆盖率 < 40%）。
+- `test:coverage` 只是独立脚本 —— 发版门禁 `preflight` 只跑 test / test:legacy / check，覆盖率回退不会拦发版。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`（+6 条，全部落在 `.tmp-tools-more-*`）：
+  - `ultra_table` text → columns / rows；
+  - `ultra_json` validate 与 get pointer；
+  - `ultra_result` put → page（returned 2 / nextOffset 3）→ release；
+  - `ultra_batch` plan → 不落盘 → resume → t.txt 存在；
+  - `ultra_sh` run echo hi → exitCode 0 / stdout 含 hi；
+  - `ultra_graph` 2 文件 1 条 import 边。
+
+### Changed
+
+- `npm test` / `test:coverage`：113 → **119**。
+- `test:coverage` 阈值：60 / 58 → **65 / 62**。
+- `scripts/preflight.mjs`：`DEFAULT_GATE_SCRIPTS` 加 `test:coverage`（发版 4 关：test / test:legacy / check / test:coverage）。
+- README / description：断言 113→119、check 84→85 文件、覆盖率 67.40% / 64.51%。
+- `docs/RESEARCH-PERFORMANCE.md`：新增第 28 节「反面模式：规则只盖了一半」（1.14.1 / 1.15.0 / 1.16.1 的同一形状）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **119/119**（+6） |
+| `npm run test:coverage` | 行 67.40% / 函数 64.51% / 分支 54.45%（阈值 65 / 62，exit 0） |
+| preflight | 4 关（含 test:coverage） |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.16.1`。
 ## [1.16.1] — 2026-12-16
 
 ### 一句话

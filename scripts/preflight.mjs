@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check"];
+export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check", "test:coverage"];
 
 export function runGate({ cwd = ROOT, scripts = DEFAULT_GATE_SCRIPTS, log = console.log } = {}) {
   for (const script of scripts) {

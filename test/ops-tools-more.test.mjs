@@ -1,0 +1,84 @@
+// 更多 ops 工具的真实执行路径（2026-12-16，1.17.0）
+//
+// 缺口（1.16.0 覆盖率）：ultra_table / ultra_json / ultra_result / ultra_batch /
+// ultra_sh / ultra_graph 仍只被主集「注册」过。这里用 .tmp-tools-more-* 临时目录跑真路径。
+import "./test-home.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { tableAction } from "../lib/ops/tools/table.js";
+import { structuredAction } from "../lib/ops/tools/structured.js";
+import { resultAction } from "../lib/ops/tools/result.js";
+import { batchAction } from "../lib/ops/tools/pathop.js";
+import { shAction } from "../lib/ops/tools/sh.js";
+import { graphAction } from "../lib/ops/tools/graph.js";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const DIR = fs.mkdtempSync(path.join(ROOT, ".tmp-tools-more-"));
+const sub = (name) => { const d = path.join(DIR, name); fs.mkdirSync(d, { recursive: true }); return d; };
+test.after(() => { fs.rmSync(DIR, { recursive: true, force: true }); });
+
+test("ultra_table: text 解析出 columns 与 rows", () => {
+  const r = tableAction({ cwd: sub("t1"), text: "a,b\n1,2\n3,4\n" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.columns.map((c) => c.name), ["a", "b"]);
+  assert.equal(r.totalRows, 2);
+  assert.equal(r.rows[0].a, "1");
+});
+
+test("ultra_json: validate 与 get pointer", async () => {
+  const d = sub("t2");
+  fs.writeFileSync(path.join(d, "x.json"), JSON.stringify({ a: { b: [1, 2, 3] } }));
+  const v = await structuredAction({ action: "validate", file: "x.json", cwd: d });
+  assert.equal(v.ok, true);
+  assert.equal(v.valid, true);
+  const g = await structuredAction({ action: "get", file: "x.json", pointer: "a.b[1]", cwd: d });
+  assert.equal(g.ok, true);
+  assert.equal(g.value, 2);
+});
+
+test("ultra_result: put → page → release", () => {
+  const d = sub("t3");
+  const put = resultAction({ action: "put", items: [{ x: 1 }, { x: 2 }, { x: 3 }], cwd: d });
+  assert.equal(put.ok, true);
+  assert.ok(put.id);
+  const page = resultAction({ action: "page", id: put.id, limit: 2, cwd: d });
+  assert.equal(page.ok, true);
+  assert.equal(page.returned, 2);
+  assert.equal(page.nextOffset, 3);
+  const rel = resultAction({ action: "release", id: put.id, cwd: d });
+  assert.equal(rel.ok, true);
+  assert.equal(rel.released, true);
+});
+
+test("ultra_batch: plan → resume 真执行并落盘", () => {
+  const d = sub("t4");
+  fs.writeFileSync(path.join(d, "s.txt"), "s");
+  const plan = batchAction({ cwd: d, action: "plan", operations: [{ op: "copy", path: "s.txt", to: "t.txt" }] });
+  assert.equal(plan.ok, true);
+  assert.equal(plan.ready, 1);
+  assert.equal(fs.existsSync(path.join(d, "t.txt")), false, "plan 不应落盘");
+  const run = batchAction({ cwd: d, action: "resume", id: plan.id });
+  assert.equal(run.ok, true);
+  assert.equal(run.status, "done");
+  assert.equal(fs.readFileSync(path.join(d, "t.txt"), "utf8"), "s");
+});
+
+test("ultra_sh: run 执行命令并回传 exitCode/stdout", async () => {
+  const r = await shAction({ action: "run", command: "echo hi", cwd: sub("t5") });
+  assert.equal(r.ok, true);
+  assert.equal(r.exitCode, 0);
+  assert.match(String(r.stdout), /hi/);
+});
+
+test("ultra_graph: 解析 import 边", () => {
+  const d = sub("t6");
+  fs.writeFileSync(path.join(d, "m.js"), "import \"./n.js\";\nexport const m = 1;\n");
+  fs.writeFileSync(path.join(d, "n.js"), "export const n = 2;\n");
+  const r = graphAction({ path: d, cwd: d });
+  assert.equal(r.ok, true);
+  assert.equal(r.files, 2);
+  assert.equal(r.edgeCount, 1);
+});
