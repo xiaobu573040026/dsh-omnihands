@@ -14,6 +14,33 @@
 
 ---
 
+## [1.14.0] — 2026-12-16
+
+### 一句话
+
+面板 UI 接宿主 locale：157 条中文文案抽成 `T()` + 英文表；`apply(ctx)` 用 `ctx.get("locale")` 探测语言，`locale/change` 触发重渲染。拿不到服务退回 `navigator.language` → 中文（原行为不变）。
+
+### Added
+
+- `lib/client.js`：i18n 层（EN 表 157 条、`T`/`setLang`/`I18N`、`exports.__i18n`）；191 处字面量包成 `T(...)`；Panel 订阅语言变化。
+- `test/client-slots.test.mjs`：`mountClient(opts)` 支持 locale 服务与 `ctx.on`；新增 4 条 i18n 测试。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **104/104**（+4） |
+| `npm run test:legacy` | 154/154 |
+| `npm run check` | OK |
+| 证伪（T 恒等） | 3 条挂 ✓ |
+
+### 未验证
+
+- 真宿主 Settings → Language 切换（需重启 DSH）。`ctx.locale` API 形状来自社区语言包插件源码（二手）。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.13.0`。
 ## [1.13.0] — 2026-12-16
 
 ### 一句话

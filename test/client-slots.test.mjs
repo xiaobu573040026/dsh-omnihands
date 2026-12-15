@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function mountClient() {
+function mountClient(opts = {}) {
   const source = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
   const registered = [];
   const styles = [];
@@ -63,15 +63,20 @@ function mountClient() {
   new Function("window", "document", "module", "exports", "require", source)(globalThis.window, globalThis.document, mod, mod.exports, req);
   const built = globalThis.__entry.factory(req);
 
+  const listeners = {};
   const ctx = {
     slots: {
       inject: (_name, fn) => fn(),
       register: (opts, component) => { registered.push({ opts, component }); return () => {}; },
     },
-    get: () => undefined,
+    get: (name) => (name === "locale" ? opts.locale : undefined),
+    on: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); return () => {}; },
   };
   built.apply(ctx);
-  return { registered, built, styles };
+  return {
+    registered, built, styles,
+    fire: (name, ...args) => (listeners[name] || []).forEach((fn) => fn(...args)),
+  };
 }
 
 test("slot 注册物是模块作用域的稳定组件（不是渲染期新建的内联箭头）", () => {
@@ -110,4 +115,35 @@ test("客户端的顶端导出仍然是 apply + inject（Loader 契约）", () =
 test("样式只注入一次，且带插件标记（HMR/重载时不会叠加）", () => {
   const { styles } = mountClient();
   assert.ok(styles.length <= 1, "多次注入 style 标签会叠加样式");
+});
+
+
+test("i18n：zh 原样返回，setLang('en') 后 T() 返回英文，缺项回退原文", () => {
+  const { built } = mountClient();
+  const { T, setLang } = built.__i18n;
+  assert.equal(T("总览"), "总览");
+  setLang("en-US");
+  assert.equal(T("总览"), "Overview");
+  assert.equal(T("不存在的键"), "不存在的键");
+  setLang("zh-CN");
+  assert.equal(T("总览"), "总览");
+});
+
+test("i18n：apply(ctx) 从 ctx.get('locale') 读宿主语言（en → 英文）", () => {
+  const { built } = mountClient({ locale: { getLocale: () => "en-US" } });
+  assert.equal(built.__i18n.T("总览"), "Overview");
+});
+
+test("i18n：locale/change 事件会切换 T()（zh → en）", () => {
+  let cur = "zh-CN";
+  const m = mountClient({ locale: { getLocale: () => cur } });
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+  cur = "en-US";
+  m.fire("locale/change");
+  assert.equal(m.built.__i18n.T("总览"), "Overview");
+});
+
+test("i18n：没有 locale 服务时退回中文（插件照常启动）", () => {
+  const { built } = mountClient();
+  assert.equal(built.__i18n.T("总览"), "总览");
 });

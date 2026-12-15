@@ -448,3 +448,36 @@ jsdom 通常比真浏览器慢。真正浏览器的那一层（布局、paint）
 顺带两个发现：
 - `bench:paint` 这次 **rafFrames=3**（上一轮是 0）→ 第 17 节「rAF 0 帧」的结论**不稳定**，已改成「通常 0，偶发 3」。
 - `bench:cdp` 的「截图之后 delta」是负的（metrics 重置）→ 改成打印绝对值。
+
+## 二十一、UI 接宿主 locale（1.14.0）
+
+**缺口**：`lib/client.js` 里 157 条中文文案硬编码 —— 宿主语言切成英文时面板仍是中文。
+
+**DSH 的 locale 服务**（从社区语言包插件 dsh-locale-ko 的 `lib/client.js` 读到，二手证据）：
+
+```js
+const inject = ["locale"];
+function apply(ctx) {
+  const locale = ctx.locale;
+  locale.getLocale();                       // 当前语言
+  ctx.on("locale/change", fn);              // 设置里切语言时广播
+  locale.addLanguage({ id, label, fallback });
+  locale.register(ns, langId, dict);
+}
+```
+
+它的 `dsh.client.inject` 里还有 `"@deepseek-ai/dsh-client-locale"`（client 模块依赖名）。
+
+**做法**（不碰 inject，避免服务缺失时面板起不来）：
+
+- 157 条中文原文当 key；英文表 157 条（差集校验：157↔157，无缺无多）
+- `T(text)`：zh → 原样返回；en → 查 EN 表；缺项回退中文（不丢文案）
+- `apply(ctx)` 里 `ctx.get("locale")` 探测 → `getLocale()` / `locale/change`；拿不到退回 `navigator.language`，再退回中文（原行为）
+- `Panel` 用 `useState` + `I18N.listeners` 接语言变化重渲染
+- `exports.__i18n = { T, setLang, I18N }` 作为可测出口
+
+**验证**：`npm test` 104/104（新增 4 条 i18n 测试）；`test:legacy` 154/154；`check` OK。
+
+**证伪**：把 `T` 改成恒等（等价于没接 i18n）→ 3 条测试挂（第 4 条「无 locale 服务退回中文」按预期仍过）。
+
+**未验证**：真宿主里在 Settings → Language 切换 —— 需要重启 DSH 后实测。`ctx.locale` API 的形状是二手证据（社区插件源码），未在本机 0.3.0-rc.2 上跑过。
