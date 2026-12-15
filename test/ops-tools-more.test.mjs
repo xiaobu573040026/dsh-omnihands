@@ -440,3 +440,38 @@ test("ultra_lock: acquire → renewed → busy → expired → 接管 → releas
   assert.equal(rel.ok, true);
   assert.equal(status({ cwd: d, path: "a.txt" }).state, "free");
 });
+
+test("ultra_sh: script + background → list → wait → logs → kill 全流程", async () => {
+  const { shAction } = await import("../lib/ops/tools/sh.js");
+  const d = sub("t17");
+  const sc = await shAction({ action: "run", script: "echo from-script", cwd: d, timeoutMs: 15000 });
+  assert.equal(sc.ok, true, JSON.stringify(sc).slice(0, 200));
+  assert.match(String(sc.stdout), /from-script/);
+  const bg = await shAction({ action: "run", command: "echo bg-hi", background: true, cwd: d });
+  assert.equal(bg.ok, true, JSON.stringify(bg).slice(0, 200));
+  assert.ok(bg.id);
+  const list = await shAction({ action: "list", cwd: d });
+  assert.equal(list.ok, true);
+  assert.ok(list.count >= 1);
+  const w = await shAction({ action: "wait", jobId: bg.id, timeoutMs: 15000, cwd: d });
+  assert.equal(w.ok, true);
+  assert.equal(w.running, false);
+  const logs = await shAction({ action: "logs", jobId: bg.id, cwd: d });
+  assert.equal(logs.ok, true);
+  assert.match(String(logs.chunk), /bg-hi/);
+  const k = await shAction({ action: "kill", jobId: bg.id, cwd: d });
+  assert.equal(k.ok, true);
+  assert.equal((await shAction({ action: "logs", cwd: d })).ok, false);
+  assert.equal((await shAction({ action: "logs", jobId: "nope", cwd: d })).ok, false);
+  assert.equal((await shAction({ action: "nope", cwd: d })).ok, false);
+  assert.equal((await shAction({ action: "run", cwd: d })).ok, false);
+});
+
+test("ultra_sh: 超时被终止（timedOut）", async () => {
+  const { shAction } = await import("../lib/ops/tools/sh.js");
+  const d = sub("t18");
+  const r = await shAction({ action: "run", command: "ping -n 6 127.0.0.1", timeoutMs: 1000, cwd: d });
+  assert.equal(r.ok, false);
+  assert.equal(r.timedOut, true, JSON.stringify(r).slice(0, 200));
+  assert.match(String(r.reason), /超时/);
+});

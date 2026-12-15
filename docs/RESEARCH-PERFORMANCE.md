@@ -992,6 +992,19 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
   改 at=0 → expired → took-over-expired 接管 → release → free。
 
 **结果**：行 76.00 → **76.59**，函数 71.74 → **72.41**；137/137。
+
+---
+
+## 四十四、`sh.js` 61.99%：background / logs / wait / kill / script / 超时（1.17.16）
+
+1.17.15：`sh.js` 61.99% / 函数 51.61% —— 主集只有 `run echo hi`。
+
+**测试**：
+- `ultra_sh` 全流程：script echo → background echo → list≥1 → wait(running false) →
+  logs 含 bg-hi → kill → 缺 jobId / 未知 job / 未知 action / 缺 command 拒绝；
+- `ultra_sh` 超时：`ping -n 6` + timeoutMs 1000 → ok:false、timedOut:true、reason /超时/。
+
+**结果**：行 76.59 → **77.60**，函数 72.41 → **73.87**；139/139。
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。

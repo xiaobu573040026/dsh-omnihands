@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.16] — 2026-12-21
+
+### 一句话
+
+`sh.js` 61.99% → 补 2 条主集测试：script + background → list → wait → logs → kill 全流程，以及超时被终止（timedOut）。行 76.59→77.60、函数 72.41→73.87。
+
+### 缺口（1.17.15 之后）
+
+- `sh.js` 61.99% / 函数 51.61%：主集只有 `run echo hi`，list/logs/wait/kill/script/background/超时从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 139 断言：
+  - `ultra_sh` 全流程：script echo → background echo → list≥1 → wait(running false) → logs 含 bg-hi → kill → 缺 jobId/未知 job/未知 action/缺 command 拒绝；
+  - `ultra_sh` 超时：`ping -n 6` + timeoutMs 1000 → ok:false、timedOut:true、reason /超时/。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **139/139**（+2）|
+| `npm run test:coverage` | 行 77.60% / 函数 73.87% / 分支 57.85%（阈值 75 / 70）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.15`
+
+---
+
 ## [1.17.15] — 2026-12-21
 
 ### 一句话
