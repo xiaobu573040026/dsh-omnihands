@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.11] — 2026-12-21
+
+### 一句话
+
+`sense.js` 31.45% → 补 2 条主集测试：ast-grep 结构化搜索（命中 `$A && $A` / 无命中 / 缺 pattern 拒绝）与 `ultra_rewrite`（dryRun 不改文件 → confirm 落盘 → 缺 replacement 拒绝）。行 72.59→72.71、函数 68.12→68.49。
+
+### 缺口（1.17.10 之后）
+
+- `sense.js` 行 31.45% / 函数 16.67%：`structuredSearch` 与 `structuredRewrite` 在主集里从未执行（只在 legacy）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 132 断言：
+  - `ultra_search`：ast-grep 命中 `$A && $A`（backend=ast-grep、structured=true、matchCount≥1）→ 无命中则 matchCount 0 → 缺 pattern 拒绝；
+  - `ultra_rewrite`：dryRun 不改文件 → confirm 后 `console.log('hi')` → `logger.info('hi')` → 缺 replacement 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **132/132**（+2）|
+| `npm run test:coverage` | 行 72.71% / 函数 68.49% / 分支 55.57% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.10`
+
+---
+
 ## [1.17.10] — 2026-12-21
 
 ### 一句话

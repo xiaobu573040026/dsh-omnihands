@@ -289,3 +289,37 @@ test("ultra_tls: cert 对未监听端口返回 TLS 连接失败", async () => {
   assert.equal(r.ok, false);
   assert.match(String(r.reason), /TLS 连接失败|连接超时/);
 });
+
+test("ultra_search: ast-grep 结构化搜索命中 + 无命中", async () => {
+  const { structuredSearch } = await import("../lib/ops/tools/sense.js");
+  const d = sub("t10");
+  fs.writeFileSync(path.join(d, "a.js"), "function f(a) { if (a && a) return 1; return 0; }\nconsole.log('x');\n");
+  const r = await structuredSearch({ pattern: "$A && $A", language: "js", path: d, cwd: d });
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 250));
+  assert.equal(r.structured, true);
+  assert.equal(r.backend, "ast-grep");
+  assert.ok(r.matchCount >= 1, "a && a 应命中");
+  const none = await structuredSearch({ pattern: "zzz_nothing_$ZZZ", path: d, cwd: d });
+  assert.equal(none.ok, true);
+  assert.equal(none.matchCount, 0);
+  const missing = await structuredSearch({});
+  assert.equal(missing.ok, false);
+});
+
+test("ultra_rewrite: dryRun 不动文件，confirm 才落盘", async () => {
+  const { structuredRewrite } = await import("../lib/ops/tools/sense.js");
+  const d = sub("t11");
+  const f = path.join(d, "b.js");
+  fs.writeFileSync(f, "console.log('hi');\n");
+  const dry = await structuredRewrite({ pattern: "console.log($$$A)", replacement: "logger.info($$$A)", language: "js", path: d, cwd: d });
+  assert.equal(dry.ok, true, JSON.stringify(dry).slice(0, 250));
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.applied, false);
+  assert.equal(fs.readFileSync(f, "utf8"), "console.log('hi');\n", "dryRun 不应改文件");
+  const done = await structuredRewrite({ pattern: "console.log($$$A)", replacement: "logger.info($$$A)", language: "js", path: d, cwd: d, confirm: true });
+  assert.equal(done.ok, true);
+  assert.equal(done.applied, true);
+  assert.match(fs.readFileSync(f, "utf8"), /logger\.info\('hi'\)/);
+  const noRepl = await structuredRewrite({ pattern: "console.log($$$A)", language: "js", path: d, cwd: d });
+  assert.equal(noRepl.ok, false);
+});

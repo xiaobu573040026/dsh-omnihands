@@ -915,6 +915,21 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 - 未监听端口 → ok false（TLS 连接失败）。
 
 **顺带修的**：`servername: host` 对 IP 也传 → Node 报 DEP0123（RFC 6066 不允许 IP 当 SNI）。
+
+---
+
+## 三十九、`sense.js` 31.45%：ast-grep 结构化搜索 / 重写的主集测试（1.17.11）
+
+1.17.10 覆盖率表：`sense.js` 行 31.45% / 函数 16.67% → `structuredSearch` / `structuredRewrite` 在主集从未执行。
+
+本机 ast-grep 在（npm shim）；rg 不在 → 走 ast-grep 路径。
+
+**测试**：
+- `ultra_search`：pattern `$A && $A` + lang js → ok、backend ast-grep、structured true、matchCount≥1；
+  无匹配 pattern → ok true 且 matchCount 0；缺 pattern → ok false；
+- `ultra_rewrite`：`console.log($$$A)` → `logger.info($$$A)`，dryRun 不改文件 → confirm 后文件变化 → 缺 replacement 拒。
+
+**结果**：行 72.59 → **72.71**，函数 68.12 → **68.49**；132/132。
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。
