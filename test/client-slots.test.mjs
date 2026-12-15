@@ -147,3 +147,15 @@ test("i18n：没有 locale 服务时退回中文（插件照常启动）", () =>
   const { built } = mountClient();
   assert.equal(built.__i18n.T("总览"), "总览");
 });
+
+
+// 2026-12-16：i18n 只改了产物 lib/client.js，没改源 lib/client.src.js ——
+// 发版时 npm pack 触发 prepack（build-client.mjs）把产物重建，i18n 被静默覆盖（1.14.0 / 1.14.1 两次）。
+// 这条测试让「只改产物不改源」当场挂掉。
+test("client.js 与 client.src.js 同步（build 结果逐字节一致）", () => {
+  const css = fs.readFileSync(path.join(ROOT, "lib", "ui.css"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "lib", "client.src.js"), "utf8");
+  const built = src.replace("__OH_CSS__", JSON.stringify(css));
+  const actual = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  assert.equal(actual, built, "lib/client.js 与 build(client.src.js + ui.css) 不一致 —— 改 lib/client.src.js 后跑 npm run build");
+});

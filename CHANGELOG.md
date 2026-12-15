@@ -14,6 +14,32 @@
 
 ---
 
+## [1.14.2] — 2026-12-16
+
+### 一句话
+
+**找到「client.js 变回旧版」的根因**：`prepack` 的 `build-client.mjs` 用 `client.src.js` 重建了 `client.js`，而 1.14.0 的 i18n 只改了产物、没改源 → 每次发版静默丢失。把 i18n 搬回 `client.src.js` + 加一条「产物必须等于 build 结果」的测试防止复发。
+
+### 根因
+
+`package.json` 的 `prepack: node scripts/build-client.mjs` → 从 `lib/client.src.js` + `lib/ui.css` 重建 `lib/client.js`。1.14.0 起 i18n 只改了产物。
+
+### Fixed
+
+- `lib/client.src.js`：补回 i18n（EN 表 157 条、`T`/`setLang`/`I18N`、apply 里 `ctx.get("locale")`、Panel 订阅）→ `npm run build` 出 89679 字节（sha `af2a727…`，与 1.14.0 产物逐字节一致）。
+- `test/client-slots.test.mjs`：新增「client.js 与 build(client.src.js + ui.css) 逐字节一致」。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **105/105**（+1） |
+| 证伪（只改产物） | 104 pass / 1 fail ✓ |
+| 重建产物 | 89679 字节 · sha af2a727… ✓ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.1`。
 ## [1.14.1] — 2026-12-16
 
 ### 一句话

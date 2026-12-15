@@ -500,3 +500,21 @@ function apply(ctx) {
 
 **证伪**：给 `lib/ops/core/audit.js` 注入 `this is a syntax error (((` → 旧 check 覆盖的 3 个代表文件 **exit 0**（照常通过），
 新 check **exit 1**（抓到）；恢复后回 exit 0。
+
+## 二十三、根因：i18n 被 `prepack` 静默覆盖（1.14.2）
+
+第 21 节发布 1.14.0 后，「本地 client.js 变回旧版」这件事查不出原因（当时记为「谜」）。**这次找到了。**
+
+`package.json` 有一条 `"prepack": "node scripts/build-client.mjs"` —— `npm pack` 时触发，
+`build-client.mjs` 从 `lib/client.src.js` + `lib/ui.css` **重新生成** `lib/client.js`（替换 `__OH_CSS__`）。
+而 1.14.0 的 i18n 是直接改的产物 `lib/client.js`，**源 `lib/client.src.js` 没改** → 一发版就重建 → i18n 被静默覆盖。
+1.14.0、1.14.1 两次核对时client.js 变小就是这个。
+
+**修**：把 i18n 改动搬回源 —— 从远端 blob（`af2a727…`，89679 字节的 i18n 产物）取出，
+把 `const CSS = "…"` 那行换回 `const CSS = __OH_CSS__;`，写进 `lib/client.src.js`（55448 字节，191 处 T），再 `npm run build`。
+重建后的 `client.js` = 89679 字节、sha `af2a727…`，与 1.14.0 的 i18n 产物**逐字节一致**。
+
+**防复发**（A3 固化）：`test/client-slots.test.mjs` 新增一条测试 ——
+`client.js === build(client.src.js + ui.css)` 逐字节相等。以后「只改产物不改源」当场挂。
+
+**证伪**：给产物追加一行 `// drift`（不动源）→ 该测试挂（104 pass / 1 fail）；恢复 → 105/105。
