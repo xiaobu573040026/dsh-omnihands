@@ -704,3 +704,37 @@ function apply(ctx) {
 修复前 ~40% 失败率（2/5）；修复后 5 连过 —— 若失败率没变，5 连过概率约 0.6^5 ≈ 8%。
 
 **判据**：共享可写目录是测试并发的地雷 —— **每个测试进程自己的目录**（`mkdtemp`）比「删了再建同名目录」可靠。
+
+---
+
+## 三十、参数被静默忽略：netstat 状态枚举 & git blame 单边行号（1.17.2）
+
+1.17.1 之后做了一轮代码审查（watch / tls / net / git / exec / paths / lock / guard），选出两处同一形状的缺口：**参数给了，但代码只读了其中一半**。
+
+### 1. parseNetstat 的 Windows 状态枚举不全
+
+```
+输入：  TCP 127.0.0.1:5000 127.0.0.1:6000 CLOSE_WAIT 1234
+旧输出：{ state: "", pid: null }   ← 整行信息丢了
+```
+
+旧正则 `/^(TCP|UDP)\s+(\S+)\s+(\S+)\s+(LISTENING|ESTABLISHED|TIME_WAIT|UDP)?\s*(\d+)?/i` 只枚举 4 种状态，
+`CLOSE_WAIT` / `FIN_WAIT_1` / `SYN_SENT` / `FIN_WAIT_2` / `CLOSING` / `LAST_ACK` 全都匹配不到。
+
+修：`(?:\s+([A-Z_][A-Z0-9_]*))?(?:\s+(\d+))?\s*$`
+
+- 第一版 `[A-Z_]+` 漏了 `FIN_WAIT_1`（带数字）→ 4 行只解出 3 行，测试抓到；
+- 第二版 `[A-Z0-9_]+` 把 UDP 行的 `4321` 当成了 state；
+- 最终 **首字符必须是字母/下划线** → CLOSE_WAIT / FIN_WAIT_1 过关，UDP 行 state 空、pid 4321。
+
+### 2. git blame 的单边行号
+
+`if (params.startLine && params.endLine)` 才传 `-L` → 只给一个会被**静默忽略**：
+实测 `startLine:1` 返回 95 行（整个 package.json），用户以为拿到了第 1 行。
+
+修：支持单边 `-L 90,` / `-L ,2`（本机 git 2.x 实测可用；`-L 1,` 与 `-L ,2` 都正确返回范围）。
+
+### 审查提示
+
+**「参数被静默忽略」是一类可检出的缺口**：对 `params.X` 的每个读取点，问「只给一半会怎样」——
+`&&` 连接的成对参数（startLine && endLine）、只在全量分支里用到的参数、`||` 默认值盖掉的真值，都是高发位置。

@@ -14,6 +14,8 @@ import { resultAction } from "../lib/ops/tools/result.js";
 import { batchAction } from "../lib/ops/tools/pathop.js";
 import { shAction } from "../lib/ops/tools/sh.js";
 import { graphAction } from "../lib/ops/tools/graph.js";
+import { parseNetstat } from "../lib/ops/tools/net.js";
+import { gitAction } from "../lib/ops/tools/git.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DIR = fs.mkdtempSync(path.join(ROOT, ".tmp-tools-more-"));
@@ -81,4 +83,26 @@ test("ultra_graph: 解析 import 边", () => {
   assert.equal(r.ok, true);
   assert.equal(r.files, 2);
   assert.equal(r.edgeCount, 1);
+});
+
+test("ultra_net: parseNetstat 认全 Windows 状态（CLOSE_WAIT / FIN_WAIT_1）并保留 pid", () => {
+  const sample = [
+    "  TCP    127.0.0.1:5000   127.0.0.1:6000   CLOSE_WAIT   1234",
+    "  TCP    127.0.0.1:5001   127.0.0.1:6001   FIN_WAIT_1   5678",
+    "  TCP    0.0.0.0:135      0.0.0.0:0        LISTENING    999",
+    "  UDP    0.0.0.0:5353     *:*                            4321",
+  ].join("\n");
+  const rows = parseNetstat(sample, "win32", true);
+  assert.equal(rows.length, 4, "4 行都要解析出来");
+  assert.deepEqual(rows.map((r) => r.state), ["CLOSE_WAIT", "FIN_WAIT_1", "LISTENING", ""]);
+  assert.deepEqual(rows.map((r) => r.pid), [1234, 5678, 999, 4321]);
+});
+
+test("ultra_git: blame 单边行号生效（原来只给 startLine 会被静默忽略）", async () => {
+  const all = await gitAction({ cwd: ROOT, action: "blame", file: "package.json" });
+  assert.ok(all.lineCount >= 10, "整文件 blame 行数应 > 10");
+  const tail = await gitAction({ cwd: ROOT, action: "blame", file: "package.json", startLine: all.lineCount - 1 });
+  assert.equal(tail.lineCount, 2, "startLine 到文件末尾：2 行");
+  const head = await gitAction({ cwd: ROOT, action: "blame", file: "package.json", endLine: 2 });
+  assert.equal(head.lineCount, 2, "只给 endLine：前 2 行");
 });

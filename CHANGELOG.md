@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.2] — 2026-12-16
+
+### 一句话
+
+两个「参数被静默忽略」的缺口：`netstat` 的 TCP 状态枚举漏了 CLOSE_WAIT/FIN_WAIT_1 等（`all:true` 时 state 空、pid null），`git blame` 单边行号被忽略（startLine:1 返回整文件 95 行）。补 2 条测试 → **121/121**。
+
+### 缺口（1.17.1 之后，代码审查发现）
+
+- `lib/ops/tools/net.js` `parseNetstat`：Windows 状态正则只枚举 `LISTENING|ESTABLISHED|TIME_WAIT|UDP` —— `CLOSE_WAIT` / `FIN_WAIT_1` / `SYN_SENT` 等行 state 变 ""、pid 变 null。
+- `lib/ops/tools/git.js` blame：`if (params.startLine && params.endLine)` 才传 `-L`，只给一个行号被静默忽略（实测 startLine:1 → 95 行 = 整文件）。
+
+### Fixed
+
+- `parseNetstat`：状态改成通用状态词 `[A-Z_][A-Z0-9_]*` + 行尾 pid 捕获；UDP 无状态列仍兼容。（中途 `[A-Z_]+` 仍漏 FIN_WAIT_1；`[A-Z0-9_]+` 把 UDP 的 4321 当 state —— 最终首字符限定字母/下划线）
+- `gitAction` blame：支持单边 `-L`（`-L 90,` / `-L ,2`），两边都给时不变。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **121/121**（+2）|
+| `npm run test:coverage` | 行 67.57% / 函数 64.68% / 分支 54.73% |
+| 新测试 | parseNetstat 4 状态 + UDP 行 pid；blame 单边 startLine/endLine |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.1`（本版只改 2 个参数解析缺陷）。
+
+---
+
 ## [1.17.1] — 2026-12-16
 
 ### 一句话
