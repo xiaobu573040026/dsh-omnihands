@@ -387,3 +387,56 @@ test("ultra_files / ultra_stat / ultra_diff：编码探测、hash、diff 主集�
   assert.equal(statAction({ paths: [], cwd: d }).ok, false);
   assert.equal(diffAction({ cwd: d }).ok, false);
 });
+
+test("ultra_watch: 窗口内事件 / stopOnFirst / 缺路径与非法 filter 拒绝", async () => {
+  const { watchAction } = await import("../lib/ops/tools/watch.js");
+  const d = sub("t15");
+  const missing = await watchAction({ path: path.join(d, "nope.txt"), durationMs: 500, cwd: d });
+  assert.equal(missing.ok, false);
+  const badRe = await watchAction({ path: d, filter: "[", durationMs: 500, cwd: d });
+  assert.equal(badRe.ok, false);
+  const p = watchAction({ path: d, durationMs: 1200, recursive: true, cwd: d });
+  await new Promise((r) => setTimeout(r, 200));
+  fs.writeFileSync(path.join(d, "w.txt"), "x");
+  const r = await p;
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+  assert.ok(r.count >= 1, "应至少记录一个事件");
+  const t0 = Date.now();
+  const p2 = watchAction({ path: d, durationMs: 3000, stopOnFirst: true, cwd: d });
+  await new Promise((r) => setTimeout(r, 200));
+  fs.writeFileSync(path.join(d, "w2.txt"), "y");
+  const r2 = await p2;
+  assert.ok(r2.count >= 1);
+  assert.ok(Date.now() - t0 < 2500, "stopOnFirst 应提前返回（<3s 窗口）");
+});
+
+test("ultra_lock: acquire → renewed → busy → expired → 接管 → release", async () => {
+  const { acquire, release, status, list } = await import("../lib/ops/core/lock.js");
+  const d = sub("t16");
+  fs.writeFileSync(path.join(d, "a.txt"), "x");
+  const a1 = acquire({ cwd: d, path: "a.txt", owner: "me" });
+  assert.equal(a1.ok, true);
+  assert.equal(a1.state, "acquired");
+  const a2 = acquire({ cwd: d, path: "a.txt", owner: "me" });
+  assert.equal(a2.state, "renewed");
+  const a3 = acquire({ cwd: d, path: "a.txt", owner: "other" });
+  assert.equal(a3.ok, false);
+  assert.equal(a3.state, "busy");
+  assert.equal(status({ cwd: d, path: "a.txt" }).state, "locked");
+  const ls = list({ cwd: d, path: "a.txt" });
+  assert.equal(ls.ok, true);
+  assert.ok(ls.count >= 1);
+  const badRel = release({ cwd: d, path: "a.txt", owner: "other" });
+  assert.equal(badRel.ok, false);
+  assert.equal(badRel.state, "not-owner");
+  const rec = JSON.parse(fs.readFileSync(ls.locks[0].file, "utf8"));
+  rec.at = 0;
+  fs.writeFileSync(ls.locks[0].file, JSON.stringify(rec));
+  assert.equal(status({ cwd: d, path: "a.txt" }).state, "expired");
+  const take = acquire({ cwd: d, path: "a.txt", owner: "other" });
+  assert.equal(take.ok, true);
+  assert.equal(take.state, "took-over-expired");
+  const rel = release({ cwd: d, path: "a.txt", owner: "other" });
+  assert.equal(rel.ok, true);
+  assert.equal(status({ cwd: d, path: "a.txt" }).state, "free");
+});

@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.15] — 2026-12-21
+
+### 一句话
+
+`watch.js` 66.67% / `lock.js` 62.10% → 补 2 条主集测试：watch 事件窗口/stopOnFirst/拒绝分支；lock 的 acquire→renewed→busy→expired→接管→release 全状态。行 76.00→76.59、函数 71.74→72.41。
+
+### 缺口（1.17.14 之后）
+
+- `watch.js` 66.67% / 函数 71.43%、`lock.js` 62.10% / 函数 63.64%：主集只有间接冒烟。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 137 断言：
+  - `ultra_watch`：缺路径拒 → 非法 filter 拒 → 窗口内写文件 count≥1 → stopOnFirst 提前返回（<3s 窗口）；
+  - `ultra_lock`：acquire（acquired）→ renew（renewed）→ 他人 acquire（busy）→ status locked → list≥1 → 非 owner release（not-owner）→ 改 at=0 → expired → 接管 taken-over-expired → release → free。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **137/137**（+2）|
+| `npm run test:coverage` | 行 76.59% / 函数 72.41% / 分支 56.73%（阈值 75 / 70）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.14`
+
+---
+
 ## [1.17.14] — 2026-12-21
 
 ### 一句话

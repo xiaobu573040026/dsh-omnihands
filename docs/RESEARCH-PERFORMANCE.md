@@ -979,6 +979,19 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 | 1.17.14 | **75 / 70** | 76.00 / 71.74 |
 
 **验证**：`npm run test:coverage` exit 0（135/135，76.00 / 71.74 / 56.33）。
+
+---
+
+## 四十三、`watch.js` 66.67% / `lock.js` 62.10%：watch 窗口与 lock 状态机主集测试（1.17.15）
+
+1.17.14 覆盖率表：`watch.js` 66.67% / 函数 71.43；`lock.js` 62.10% / 函数 63.64。
+
+**测试**：
+- `ultra_watch`：缺路径拒 → 非法 filter 拒 → 窗口内写文件 count≥1 → stopOnFirst 提前（<3s 窗口）；
+- `ultra_lock`：acquire → renewed → busy → status locked → list≥1 → 非 owner release not-owner →
+  改 at=0 → expired → took-over-expired 接管 → release → free。
+
+**结果**：行 76.00 → **76.59**，函数 71.74 → **72.41**；137/137。
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。
