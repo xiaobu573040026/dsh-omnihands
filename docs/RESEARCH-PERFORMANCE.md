@@ -292,3 +292,17 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 
 **测试**：手工构造一个过期结果文件 → put → 断言 `purged >= 1` 且文件消失；
 锁：acquire 后把 `at` 改成 0 → acquire 另一个目标 → 断言过期锁文件被删。
+
+## 十三、发版门禁（1.9.2）
+
+1.9.0 在 legacy 152/154 的状态下发了出去 —— 发版前看到了两个失败，却没有停。
+这类「看到了但没拦」的事故不能靠提醒，只能靠结构。
+
+**门禁**：`scripts/preflight.mjs` 的 `runGate()` 依次跑 `test` / `test:legacy` / `check`，
+任何失败 → 返回 `{ok:false, failed}`，CLI 退出码 2；`release.mjs` 在**创建 tag 之前**调用它。
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 正常 `node scripts/preflight.mjs` | 3 个脚本全通过，exit 0 |
+| 临时加 `test:__gatefail`（exit 1） | 门禁失败，exit 2 |
+| 端到端：`test` 改成必败 → 跑 `release.mjs` | **exit 2**，未创建 tag |

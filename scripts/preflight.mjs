@@ -1,0 +1,46 @@
+// 发版门禁：两套测试 + 自检必须全绿才允许发布。
+//
+// 为什么要有它：1.9.0 是在 legacy 152/154 的状态下发出去的 —— 发版前看到了失败，
+// 却没有停。这类「看到了但没拦」的事故不能靠提醒，只能靠结构（A3）。
+// release.mjs 在创建 tag 之前会调用它；单独跑也可以。
+//
+// 逃生口：node scripts/preflight.mjs --skip ／ release.mjs --skip-tests
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check"];
+
+export function runGate({ cwd = ROOT, scripts = DEFAULT_GATE_SCRIPTS, log = console.log } = {}) {
+  for (const script of scripts) {
+    let stdout = "";
+    let stderr = "";
+    try {
+      stdout = execFileSync("npm", ["run", script, "--silent"], {
+        cwd, encoding: "utf8", timeout: 600000, shell: true, stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      stdout = String((e && e.stdout) || "");
+      stderr = String((e && e.stderr) || "");
+      log("门禁失败：" + script);
+      const tail = (stdout + "\n" + stderr)
+        .split("\n")
+        .filter((l) => /^ℹ (tests|pass|fail)|^✖ |^not ok|Error/i.test(l))
+        .join("\n")
+        .slice(-600);
+      log(tail || (stdout + stderr).slice(-400));
+      return { ok: false, failed: script };
+    }
+    log("门禁通过：" + script);
+  }
+  return { ok: true };
+}
+
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invokedDirectly) {
+  const args = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+  const scripts = args.length ? args : DEFAULT_GATE_SCRIPTS;
+  const r = runGate({ scripts });
+  process.exit(r.ok ? 0 : 2);
+}

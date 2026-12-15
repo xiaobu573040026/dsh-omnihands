@@ -14,6 +14,29 @@
 
 ---
 
+## [1.9.2] — 2026-12-16
+
+### 一句话
+
+把 1.9.0 那次「看到 legacy 152/154 还是发了」的事故固化成结构：`release.mjs` 现在先跑门禁（test + test:legacy + check），要全绿才允许发版。
+
+### Added
+
+- **`scripts/preflight.mjs`**：`runGate({scripts})` —— 依次跑 `test` / `test:legacy` / `check`，任何失败返回 `{ok:false, failed}`，CLI 退出码 2。
+- **`release.mjs` 接入门禁**（在创建 tag 之前）：门禁失败 `process.exit(2)`，不会创建 tag/release。
+- 逃生口：`node scripts/preflight.mjs --skip` / `release.mjs --skip-tests`。
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 正常：`node scripts/preflight.mjs` | 3 个脚本全通过，exit 0 |
+| 失败：临时加 `test:__gatefail`（exit 1） | 门禁失败，exit **2** |
+| 端到端：把 `test` 改成必败，跑 `release.mjs` | **exit 2**，未创建 tag |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.1`。
 ## [1.9.1] — 2026-12-16
 
 ### 一句话

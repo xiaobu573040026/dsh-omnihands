@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import https from "node:https";
 import { execFileSync } from "node:child_process";
+import { runGate } from "./preflight.mjs";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -45,6 +46,17 @@ function api(method, p, body, timeout = 60000) {
     if (data) req.write(data);
     req.end();
   });
+}
+
+// 0) 门禁：两套测试 + check 必须全绿才允许发版。
+// 起因：1.9.0 在 legacy 152/154 的状态下发出去 —— 发版前看到了失败却没有停。
+// 逃生口 --skip-tests（只在明确知道为什么时用）。
+if (!argv.includes("--skip-tests")) {
+  const gate = runGate();
+  if (!gate.ok) {
+    console.error("发版门禁未通过（" + gate.failed + "）。修好再来，或用 --skip-tests 显式跳过。");
+    process.exit(2);
+  }
 }
 
 // 1) tag：已存在就跳过（幂等）
