@@ -50,7 +50,7 @@ async function walk(dir, base = "", out = []) {
     if (e.isDirectory()) {
       if (IGNORE.has(e.name) || e.name.startsWith(IGNORE_PREFIX)) continue;
       await walk(path.join(dir, e.name), rel, out);
-    } else if (!IGNORE_FILES.has(rel) && !/^\.(sync|legacy|preview|publish|scroll-test)/.test(rel)
+    } else if (!IGNORE_FILES.has(rel) && !/^\.(sync|legacy|preview|publish|scroll-test|paint-test)/.test(rel)
       && !rel.endsWith(".tgz") && rel !== "release-notes.md" && !rel.startsWith("test/.test-home/")) out.push(rel);
   }
   return out;
