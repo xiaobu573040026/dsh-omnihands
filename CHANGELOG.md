@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.6] — 2026-12-21
+
+### 一句话
+
+覆盖率阈值跟着实测上抬：`--test-coverage-lines=65 --test-coverage-functions=62` → **67 / 64**（实测 67.93 / 64.92，留 ~0.9 缓冲）。无代码改动。
+
+### 缺口（1.17.5 之后）
+
+- 阈值 65 / 62 与实测 67.93 / 64.92 相差 2.9 个百分点 —— 跌 2 个点也不会报警，门禁形同虚设。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=67 --test-coverage-functions=64`。
+- README 阈值文案与 description：65% / 62% → 67% / 64%。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | exit 0：124/124，行 67.93% / 函数 64.92% / 分支 55.00% |
+| 阈值 vs 实测缓冲 | 行 0.93 点、函数 0.92 点 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.5`
+
+---
+
 ## [1.17.5] — 2026-12-21
 
 ### 一句话
