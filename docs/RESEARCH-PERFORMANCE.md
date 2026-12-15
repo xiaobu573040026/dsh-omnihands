@@ -621,6 +621,32 @@ function apply(ctx) {
 
 ---
 
+## 二十七、六个工具进主集 + 覆盖率进发版门禁（1.17.0）
+
+1.16.1 之后剩下的缺口：`ultra_table` / `ultra_json` / `ultra_result` / `ultra_batch` / `ultra_sh` / `ultra_graph`
+在主集里仍只有注册检查；`test:coverage` 不在发版门禁里。
+
+**修**（1.17.0）：
+
+1. `test/ops-tools-more.test.mjs`（+6 条）—— `.tmp-tools-more-*` 临时目录里跑真路径：
+   - `ultra_table(text)` → columns / rows；`ultra_json(validate/get)`；
+   - `ultra_result(put→page→release)`；`ultra_batch(plan→resume)`；
+   - `ultra_sh(run \`echo hi\`)`；`ultra_graph`（2 文件 1 条 import 边）。
+2. `scripts/preflight.mjs`：`DEFAULT_GATE_SCRIPTS` 加 `test:coverage` → 发版门禁 4 关。
+3. `test:coverage` 阈值 60/58 → **65/62**。
+
+**结果**：
+
+| 指标 | 1.16.0 | 1.17.0 |
+|---|---|---|
+| 行 | 62.24% | **67.40%** |
+| 函数 | 59.29% | **64.51%** |
+| 断言 | 113 | **119** |
+| 发版门禁 | 3 关 | **4 关** |
+
+**观察**：`test:coverage` 出现过一次 fail 1，重跑 3 次未复现 —— 记作 flaky 观察项（待下一轮查）。
+
+---
 ## 二十八、反面模式：规则只盖了一半
 
 1.14.1、1.15.0、1.16.1 三次事故长得不像，形状却是同一个：
