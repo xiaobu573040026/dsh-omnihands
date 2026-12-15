@@ -14,6 +14,48 @@
 
 ---
 
+## [1.15.0] — 2026-12-16
+
+### 一句话
+
+覆盖率基线与门禁：`node --test --experimental-test-coverage` 量出 46 文件 **45.41% 行 / 63.23% 分支 / 38.22% 函数** —— `lib/ops/tools/*` 大多 8–30%，这些工具的 `execute` 路径「只注册、从未执行」。新增 19 个只读 ops 工具的空参数冒烟测试 + `test:coverage` 门禁（≥55% 行 / ≥50% 函数）；顺带把 README / description 里 8 处过期数字对齐。
+
+### 基线（1.14.2）
+
+| 📏 指标 | 值 |
+|---|---|
+| 行覆盖 | 45.41% |
+| 分支 | 63.23% |
+| 函数 | 38.22% |
+| 文件 | 46 |
+
+### 缺口
+
+`lib/ops/tools/*`（96 工具的实现）覆盖率低到 8–30%：测试只验证「注册与描述」，`execute` 从没被跑过。探针：37 个 `ultra_*` 的 `execute({})` 全部返回结构化对象、**0 抛异常**；19 个只读工具里缺必填参数的 11 个都回 `{ok:false, reason/error}`。
+
+### Added
+
+- `test/ops-readonly-smoke.test.mjs`（+2 断言）：只读列表取自 `riskOf(name).hints.readOnlyHint`（与 catalog 同源）；空参数不抛、返回对象；`NEEDS_ARG` 的 11 个必须 `ok:false` 且 `reason`/`error` 是字符串。
+- `package.json` `test:coverage`：`--experimental-test-coverage --test-coverage-lines=55 --test-coverage-functions=50`。
+
+### Changed
+
+- `npm test` 加入新文件：105 → **107**。
+- README 数字对齐：断言 90 / 93 → **107**；语法门禁「14 个入口」→ **83 个文件**；`test:legacy` `15/16 ⚠️` → **154/154 ✅**；测试现状加一行覆盖率门禁。
+- `package.json` description：94 断言 → 107 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **107/107**（+2） |
+| `npm run test:coverage` | 行 55.95% / 函数 54.07% / 分支 ≈60.6%（exit 0） |
+| 证伪（阈值抬到 99） | `55.95% line coverage does not meet threshold of 99%` → exit 1 ✓ |
+| 探针（37 ops 工具 `execute({})`） | 0 抛异常 ✓ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.2`。
 ## [1.14.2] — 2026-12-16
 
 ### 一句话

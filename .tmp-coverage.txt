@@ -1,0 +1,228 @@
+﻿✔ slot 注册物是模块作用域的稳定组件（不是渲染期新建的内联箭头） (20.0373ms)
+✔ 组件拿到的 props 对象在多次渲染之间保持引用稳定 (2.1649ms)
+✔ 客户端的顶端导出仍然是 apply + inject（Loader 契约） (3.0261ms)
+✔ 样式只注入一次，且带插件标记（HMR/重载时不会叠加） (1.1765ms)
+✔ i18n：zh 原样返回，setLang('en') 后 T() 返回英文，缺项回退原文 (1.1526ms)
+✔ i18n：apply(ctx) 从 ctx.get('locale') 读宿主语言（en → 英文） (1.1608ms)
+✔ i18n：locale/change 事件会切换 T()（zh → en） (1.63ms)
+✔ i18n：没有 locale 服务时退回中文（插件照常启动） (1.3135ms)
+✔ client.js 与 client.src.js 同步（build 结果逐字节一致） (4.0039ms)
+✔ glob: 空 pattern 显式失败，不是静默返回全量 (4.6139ms)
+✔ glob: 未知 outputMode / sort / kind 都给出可选值 (0.3961ms)
+✔ glob: 公共前缀裁剪后，dirsVisited 恰好等于理论下界（61） (149.8604ms)
+✔ glob: kind=directory 能列出空目录，且行里带 kind (9.569ms)
+✔ glob: sort=size 降序，大文件在前 (4.2098ms)
+✔ grep: 非法正则返回 ok:false 且带 reason，不抛异常 (1.5956ms)
+✔ grep: 未知 outputMode 被拒并列出全部模式 (1.1389ms)
+✔ grep: count 模式给出每文件计数，summary 模式给出总计 (8.2755ms)
+✔ result: 未知 id 的 page 报结构化错误；release 幂等成功（不抛错） (2.5096ms)
+✔ result: put 存入后可 page，offset 超界返回空数组而不是残页 (7.8206ms)
+✔ regex: 非法模式失败；危险模式带 risk，安全模式不带 (8.4057ms)
+✔ codec: url 编解码中文与保留字符往复一致 (0.5521ms)
+✔ codec: hex 奇数长度与非法字符被拒，错误信息可读 (0.2887ms)
+✔ codec: uuid 是 v4 且每次不同；decode uuid 明确不支持 (0.8725ms)
+✔ codec: 未知 format 被拒并列出支持项；空串是合法输入 (0.4556ms)
+✔ clip: 超长文本被截断且标注省略字数，短文本原样返回 (0.3609ms)
+✔ glob: 分页 nextOffset 与 truncated 一致 (14.1019ms)
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 工具已注册，累计 38 个
+✔ 每个 OPS 工具都在 catalog 里有分组与中文短名 (4.8594ms)
+✔ catalog 不包含已不存在的工具（防止改名后残留） (0.4327ms)
+✔ OPS 工具的 group 都指向真实分组 (0.5703ms)
+✔ VS Code 工具的 group 都指向真实分组 (0.42ms)
+✔ 未知的 VS Code 工具走 fallback 而不是抛错 (0.3477ms)
+✔ 组关闭优先于单工具开启 (0.3134ms)
+✔ 单工具关闭不影响同组其他工具 (0.2218ms)
+✔ client.js 是合法的 DSH client 模块骨架 (1.9836ms)
+✔ client.js 里的 CSS 带 shadcn 设计 token (1.3014ms)
+✔ bundle patch 只 insert 一个插件行与一个 preset (0.9796ms)
+✔ package.json 声明了 client 半体与 bundle patch (0.6789ms)
+✔ 内置的 vsab CLI 随包分发（合并后不依赖外部桥包） (0.6525ms)
+✔ 每个 OPS 工具都有四提示词画像 (0.8773ms)
+✔ 破坏性工具与 catalog 的 danger 标记一致 (0.3299ms)
+✔ riskLabel 对模型可读且包含关键维度 (0.3829ms)
+✔ 三件套判定：单独一个腿不算齐全 (0.7129ms)
+✔ 三件套判定尊重开关：关掉的那条腿不计入 (0.1913ms)
+✔ 三件套同时接受 {trifecta:{}} 与摊平两种形状 (0.1904ms)
+✔ 三件套齐全但未 taint：能力面结论不得说成已发生 (0.2629ms)
+✔ 三件套齐全且已 taint：结论升级为已成立的路径，并给出 taint 来源 (0.5169ms)
+✔ 系统提示词段落必须用非空 name 注册（0.3.0 装配会硬校验） (5.358ms)
+✔ 系统提示词段落按当前开关报数，而不是硬编码 37 (12.2271ms)
+✔ 预设 readonly 关掉所有破坏性工具，只留只读 (0.6619ms)
+✔ 预设 minimal 额外关掉接触外部的只读工具 (0.2396ms)
+✔ 预设 all 不关任何工具 (0.1579ms)
+✔ 未知模式按 all 处理，不会误关 (0.1317ms)
+✔ 能力快照导出包含判定、三腿、工具行与 taint (2.3816ms)
+✔ 能力快照在缺字段时不抛错 (0.4616ms)
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] taint 已被核心工具点亮：web_fetch（此后任何外发动作都可能是注入驱动的外泄路径）
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 工具已注册，累计 38 个
+✔ 注册进工具表的 description 带 [风险] 段，且四类标签都在 (32.9263ms)
+✔ 挂上了 tools/post-execute 且绝不改写上游 decision (5.4962ms)
+✔ 核心工具调用会进调用记录，并点亮 taint (1.054ms)
+✔ taint 只认外部内容源：本地 shell 与内部 API 不算 (0.522ms)
+✔ 自家工具不重复记一遍（避免双计） (0.8105ms)
+✔ 未知核心工具按最坏假设画像 (0.2386ms)
+✔ bash 的核心画像与 OPS 的 ultra_sh 同级别（都标三件套） (0.1944ms)
+✔ ultra_sh 投影成终端卡片，标题是命令 (0.8026ms)
+✔ ultra_write 投影成 diff 卡片，新文件用 oldText:null (0.3234ms)
+✔ 搜索/读/网络类投影成带 kind 的通用卡片 (0.3278ms)
+✔ 卡片投影是纯函数：同样的输入两次结果一致 (0.2271ms)
+✔ 卡片投影绝不抛异常（畸形输入退化成通用卡片） (0.3513ms)
+✔ 失败结果的卡片标明失败 (0.2948ms)
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 桥未就绪：undefined
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 工具已注册，累计 44 个
+✔ 注册进工具表的工具有 presentCall 与 presentResult (36.4471ms)
+✔ ultra_write 产出可回放的 diff meta (0.9326ms)
+✔ 写失败时不产出 meta（没有 hunk 可言） (0.2259ms)
+✔ presentResult 优先用持久化 meta，回放不受 args 缺失影响 (0.4134ms)
+✔ meta 投影对畸形输入不抛异常 (0.3682ms)
+✔ 实测到的宿主工具名都在表里（未知名会误判成三件套全亮） (0.1267ms)
+✔ bash_session 与 run_code 都是三件套全亮，present 不是破坏性 (0.1236ms)
+✔ ultra_sh 的描述带本机语法提示，避免模型写 POSIX 的 && (0.9683ms)
+✔ ultra_write：覆盖已有文件不带 expectedRevision 时要明确告警，带了匹配就静默通过 (15.3926ms)
+✔ 具名导出 name / inject / apply，且 name 与 default 一致 (0.2727ms)
+✔ PLUGIN_NAME 与 name 同源（防止改一处漏一处） (0.0953ms)
+✔ 注册 SystemPrompt.context（官方：空文本不贡献 token） (0.8773ms)
+✔ taint 点亮后 context 文本出现，且含关键防护语义 (0.6238ms)
+✔ 段落带 retirement：插件停用时通知之前接纳过它的会话 (0.4852ms)
+✔ 段落只讲判据，不再点名单工具（P.1：工具用法归各自描述） (0.4937ms)
+✔ 会话隔离：A 会话摄入外部内容，不污染 B 会话 (0.2459ms)
+✔ 进程汇总是各会话的并集，且能说出有几个会话被点亮 (0.2146ms)
+✔ 清除可以只清一个会话，不影响别的 (0.2096ms)
+✔ 拿不到会话键时退回进程桶，不会丢标记 (0.1626ms)
+✔ taint 只认外部内容源：本地命令不点亮 (0.1417ms)
+✔ 根节点必须有高度链：height:100% + flex 列 + overflow:hidden (0.8123ms)
+✔ .oh2-app 用 flex:1 而不是 height:100%（父已有高度，百分比容易落空） (0.745ms)
+✔ 视图区是可滚动的（flex:1 + min-height:0 + overflow:auto） (0.6984ms)
+✔ 客户端里有高度兜底（ResizeObserver 写 --oh-avail） (0.7707ms)
+✔ bumpStat 只改内存：readState 立刻能看到，不需要先落盘 (0.5086ms)
+✔ flushStats 把增量落盘并清空 pending (5.1189ms)
+✔ patchState 不会把尚未落盘的统计增量覆盖丢 (8.907ms)
+✔ flushStats 在无 pending 时是空操作（不写盘、不报错） (0.2418ms)
+✔ 只读工具 opt-in 并行，写工具保持 exclusive，且分类器纯同步不抛错 (1.4585ms)
+✔ 带 sessionKey 的调用不抛 ReferenceError（并发与 taint 分桶的进料口） (4.4097ms)
+✔ 并发调用同一个只读工具不会互相破坏（同批 Promise.all） (2.8684ms)
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] OPS 工具已注册 37 / 37
+[omnihands] 已挂 tools/post-execute：可观测宿主自带工具（bash/pwsh/web_fetch/run_code 等）
+[omnihands] 插件已装载：OPS 37 个工具 + VS Code 语义层（按需连接）
+[omnihands] VS Code 工具已注册，累计 38 个
+✔ vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive (28.1155ms)
+✔ taint 桶有上限：300 个会话只留最近 200，最旧被淘汰 (1.3615ms)
+✔ audit 轮转：超过 4MB 后旧文件挪成 .1，新文件从空开始 (60.045ms)
+✔ result: put 会顺带清理过期条目（purged 计数） (8.0038ms)
+✔ lock: acquire 会顺带清理过期锁文件 (10.7964ms)
+✔ taint context 按装配 session 分桶（不再读共享 activeSessionKey） (0.5794ms)
+✔ vscode 不同 base 并发：setWorkspace 不并发（切 workspace 串行） (61.1705ms)
+ℹ tests 105
+ℹ suites 0
+ℹ pass 105
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 668.0246
+ℹ start of coverage report
+ℹ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ℹ file             | line % | branch % | funcs % | uncovered lines
+ℹ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ℹ lib              |        |          |         | 
+ℹ  bridge.js       |   8.18 |    50.00 |   20.00 | 25-26 29-33 35-44 48-53 56-391
+ℹ  cards.js        |  89.53 |    77.88 |  100.00 | 103-104 118-123 126-127 130-131 134-135 158-159 170-171
+ℹ  catalog.js      |  98.88 |    95.59 |   88.00 | 136-137 140-141 432-433
+ℹ  export.js       | 100.00 |    70.73 |  100.00 | 
+ℹ  guard.js        |  95.95 |    88.89 |   87.50 | 111-112 145-148
+ℹ  history.js      |  88.76 |    63.64 |   66.67 | 44 77-79 82-85 88-89
+ℹ  index.js        |  81.88 |    55.14 |   65.91 | 39 50-51 59-60 68-78 91-92 105-109 115-119 131-133 139-144 181-182 185-192 199-202 297-298 304-305 334 349 354-355 400-402 408-409 413-444 546-547 549-550 554-555
+ℹ  ops             |        |          |         | 
+ℹ   core           |        |          |         | 
+ℹ    audit.js      |  62.16 |    53.33 |   66.67 | 44-45 49-74
+ℹ    caps.js       |  46.00 |   100.00 |    0.00 | 22-43 46-50
+ℹ    exec.js       |  38.01 |    60.00 |   10.00 | 21-25 27-70 74-78 90-97 100-109 116-129 148-162 165-169
+ℹ    lock.js       |  62.10 |    44.44 |   63.64 | 60-61 66-75 83-87 91-102 105-110 113-124
+ℹ    paths.js      |  63.64 |    85.71 |   33.33 | 24-25 29-30 37-44 48-55
+ℹ    scan.js       |  57.23 |    48.51 |   80.95 | 29-32 37-39 41-46 107-110 124-212 220-294 306-307 317-319 361 383-393 416 448-454 475-484
+ℹ   index.js       |  71.79 |    45.45 |   24.32 | 24-28 118-240 494-496 513-515 553-559 565-577 583-597
+ℹ   tools          |        |          |         | 
+ℹ    codec.js      |  81.32 |    61.36 |  100.00 | 49-51 53-55 57-59 79-82 86-87 89-90
+ℹ    data.js       |  10.78 |   100.00 |    0.00 | 9-13 18-84 87-90 93-143 146-167
+ℹ    defs-extra.js |  97.99 |   100.00 |   31.58 | 13-17
+ℹ    desk.js       |  48.53 |   100.00 |    0.00 | 12-15 17-19 22-30 33-39 42-60 107-123 126-136
+ℹ    encoding.js   |  15.40 |   100.00 |    0.00 | 46-48 50-53 56-92 94-102 104-106 109-118 120-124 127-144 146-157 164-179 181-188 194-241 243-247 249-263 266-269 271-292 294-321 323-347 350-359 362-379 381-385 387-471 474-539
+ℹ    env.js        |  25.66 |    37.50 |   12.50 | 42-48 50-64 70-83 85-89 92-95 102-104 114-119 122-155 164-198 205-214 216-258 260-275 278-288 291-339
+ℹ    files.js      |  33.56 |    50.68 |   46.43 | 18-22 39-52 54-61 68-93 95-103 105-115 117-128 130-186 190-222 247-249 262-268 270-274 280-286 292-339 341-371 375-425 445-467 483-488 492-493 513-515 523-532 538-540 543-545 551-556 566-568
+ℹ    git.js        |  14.58 |   100.00 |    0.00 | 8-48
+ℹ    globgrep.js   |  85.66 |    70.83 |   64.71 | 25-26 105-112 164-169 181-182 184-195 200-202 209-210
+ℹ    govern.js     |  33.93 |    50.00 |   50.00 | 10-13 17-29 35-54
+ℹ    graph.js      |  10.93 |   100.00 |    0.00 | 22-24 26-31 33-64 68-72 74-82 96-172 174-204 207-211 213-248 253-268 270-278 280-292 296-308 310-333 335-340 342-399 401-447 450-540
+ℹ    net.js        |  14.56 |   100.00 |    0.00 | 7-26 30-33 36-49 52-75 78-103
+ℹ    pathop.js     |   8.61 |   100.00 |    0.00 | 13-15 17-21 23-25 27-29 31-38 42-111 114-151 153-155 157-161 163-207 210-302
+ℹ    proc.js       |  13.57 |   100.00 |    0.00 | 11-15 17-19 21-23 25-31 33-42 46-53 55-63 65-82 84-94 96-98 100-109 113-119 122-199
+ℹ    regex.js      |  75.10 |    42.67 |   90.91 | 15 86-87 96-97 101-111 126-127 136-137 158-162 166-168 193-228
+ℹ    replace.js    |  14.01 |   100.00 |    0.00 | 20-22 24-28 30-45 47-78 80-92 95-200 203-205
+ℹ    result.js     |  76.63 |    51.72 |   64.29 | 87-88 95-96 112-114 145-146 149-176 179-184
+ℹ    sense.js      |  25.00 |   100.00 |    0.00 | 18-22 24-27 32-34 38-40 44-90 94-124
+ℹ    sh.js         |  12.94 |   100.00 |    0.00 | 17-19 21-25 27-29 31-33 35-37 39-42 46-61 71-80 82-86 88-98 101-111 113-127 129-135 137-143 146-334 336-338 340-342 344-347 349-351 353-355 357-371
+ℹ    structured.js |  12.92 |   100.00 |    0.00 | 8-10 12-17 19-25 29-56 59-80 83-115 118-139 141-147 167-178 180-193 195-211 214-325
+ℹ    table.js      |  11.35 |   100.00 |    0.00 | 13-15 17-21 25-54 56-75 77-86 89-180 182-185
+ℹ    tls.js        |   9.01 |   100.00 |    0.00 | 6-10 12-16 18-29 31-68 71-111
+ℹ    watch.js      |   8.08 |   100.00 |    0.00 | 7-11 14-99
+ℹ  state.js        |  94.47 |    74.19 |   92.31 | 66-70 73-77 190-191
+ℹ  vscode          |        |          |         | 
+ℹ   bridge.js      |  25.89 |   100.00 |    0.00 | 19-34 37-48 51-57 60-64 67-116 119-128 131-140 148-167 177-184 187-190 193-196
+ℹ   mcp.js         |  18.69 |   100.00 |    0.00 | 21-46 50-64 67-68 71-117 120-147 150-157 160-181 184-186 189-190 193-213
+ℹ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ℹ all files        |  45.41 |    63.23 |   38.22 | 
+ℹ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ℹ end of coverage report

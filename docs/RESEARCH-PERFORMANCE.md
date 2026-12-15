@@ -518,3 +518,48 @@ function apply(ctx) {
 `client.js === build(client.src.js + ui.css)` 逐字节相等。以后「只改产物不改源」当场挂。
 
 **证伪**：给产物追加一行 `// drift`（不动源）→ 该测试挂（104 pass / 1 fail）；恢复 → 105/105。
+
+---
+
+## 二十四、覆盖率基线与「只注册未执行」的工具（1.15.0）
+
+用 Node 内置 `--experimental-test-coverage` 量了 46 个文件（2026-12-16）：
+
+| 指标 | 基线（1.14.2） |
+|---|---|
+| 行 | 45.41% |
+| 分支 | 63.23% |
+| 函数 | 38.22% |
+
+逐文件看：**`lib/ops/tools/*` 大多只有 8–30%** —— `tls.js` 9.01%、`watch.js` 8.08%、
+`env.js` 25.66%、`git.js` 14.58%、`net.js` 14.56%、`graph.js` 10.93%…
+测试只验证了「工具是否注册 + 描述在不在」，`execute` 的实现路径从没被跑过。
+
+**探针**：把 37 个 `ultra_*` 的 `execute({})` 都调一遍 → **0 个抛异常**，全部返回结构化对象。
+19 个只读工具（`riskOf(name).hints.readOnlyHint`）里，缺必填参数的 11 个都回 `{ok:false, reason/error}`；
+其余 8 个会真的读（git / net / env / doctor / audit / graph / watch / ocr）。
+不适合进测试的 3 个：`ultra_clip`（`{}` 会读真实剪贴板）、`ultra_test`（`{}` 会真的跑测试）、
+`ultra_proc`（1.4s 列 742 个进程）。
+
+**修**（1.15.0）：
+
+1. `test/ops-readonly-smoke.test.mjs`（+2 断言）—— 只读列表取自 `riskOf(...).hints.readOnlyHint`
+   （与 catalog 同源；将来某工具改成写工具会自动退出这个测试）；断言空参数不抛、返回对象，
+   `NEEDS_ARG` 的 11 个必须 `ok:false` 且 `reason`/`error` 是字符串。`ultra_watch` 传 `{durationMs:30}` 免得阻塞 5s。
+2. `package.json` 加 `test:coverage`：`--test-coverage-lines=55 --test-coverage-functions=50`。
+3. README 的过期数字一起对齐：断言 90/93→107、语法门禁「14 个入口」→83 个文件、
+   legacy `15/16 ⚠️`→`154/154 ✅`；`package.json` description 94→107 断言。
+
+**结果**：
+
+| 指标 | 之前 | 之后 |
+|---|---|---|
+| 行 | 45.41% | **55.95%** |
+| 函数 | 38.22% | **54.07%** |
+| 分支 | 63.2% | 60.6%（执行新路径后分母变大，不是回退） |
+
+**证伪**：阈值抬到 99 → `55.95% line coverage does not meet threshold of 99%`，exit 1；
+默认阈值（55/50）→ exit 0。`npm test` 107/107。
+
+**剩的**：`lib/ops/tools/*` 仍有大量未覆盖（`sh.js` 12.94%、`graph.js` 10.93%…）——
+写工具的真实执行路径要拿到可安全的测试夹具才值得补。下一轮候选。
