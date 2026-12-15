@@ -179,3 +179,28 @@ test("bridge /vscode/launch: 没有 code 命令时返回 code-cli-missing（spaw
     resetCommandCache();
   }
 });
+
+test("ultra_proc: list / find / tree / port 只读路径 + kill 拒绝分支", async () => {
+  const { procAction } = await import("../lib/ops/tools/proc.js");
+  const list = await procAction({ action: "list", limit: 5 });
+  assert.equal(list.ok, true);
+  assert.ok(list.total >= 1, "至少本进程在");
+  assert.ok(list.count <= 5, "limit 生效");
+  assert.ok(list.processes.length >= 1 && typeof list.processes[0].pid === "number");
+  const find = await procAction({ action: "find", name: "node", limit: 10 });
+  assert.equal(find.ok, true);
+  assert.ok(find.processes.every((p) => /node/i.test(p.name)), "find 的 name 过滤生效");
+  const tree = await procAction({ action: "tree", pid: process.pid });
+  assert.equal(tree.ok, true);
+  assert.equal(tree.root.pid, process.pid);
+  const port = await procAction({ action: "port", port: 1 });
+  assert.equal(port.ok, true);
+  assert.ok(Array.isArray(port.connections));
+  const noConfirm = await procAction({ action: "kill", pid: 12345 });
+  assert.equal(noConfirm.ok, false);
+  assert.match(String(noConfirm.reason), /confirm/);
+  const lowPid = await procAction({ action: "kill", pid: 4, confirm: true });
+  assert.equal(lowPid.ok, false, "pid<=4 必须拒绝");
+  const bad = await procAction({ action: "nope" });
+  assert.equal(bad.ok, false);
+});

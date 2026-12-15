@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.8] — 2026-12-21
+
+### 一句话
+
+`proc.js` 在主集里覆盖率只有 13.57%（只有 legacy 冒烟）→ 补 1 条主集测试走 list / find / tree / port 只读路径 + kill 的拒绝分支。行 69.14→70.62、函数 64.25→**66.29**。
+
+### 缺口（1.17.7 之后）
+
+- `proc.js` 主集覆盖率 13.57%、函数 0%：`procAction` 的 list/find/tree/port/kill 在主集从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `ultra_proc` 测试（list limit、find name 过滤、tree pid=self、port 1、kill 无 confirm 拒绝、pid<=4 拒绝、未知 action）→ 126 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **126/126**（+1），duration 16.9s |
+| `npm run test:coverage` | 行 70.62% / 函数 66.29% / 分支 55.26% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.7`
+
+---
+
 ## [1.17.7] — 2026-12-21
 
 ### 一句话

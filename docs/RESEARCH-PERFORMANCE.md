@@ -857,3 +857,32 @@ for (const command of ["code.cmd", "code"]) {
 有才 spawn，`command` 改为返回解析出的真路径。
 
 **教训**：`spawn` / `exec` / `fork` 的错误都是异步的 —— 用 `try/catch` 包住整次调用是假安全。
+
+---
+
+## 三十六、`proc.js` 主集 13.57%：补只读路径测试（1.17.8）
+
+1.17.7 的覆盖率表里最低的一档（行 / 函数）：
+
+| 文件 | 行 | 函数 |
+|---|---|---|
+| `proc.js` | 13.57% | 0% |
+| `tls.js` | 13.39% | 7.69% |
+| `data.js` | 16.17% | 16.67% |
+| `sense.js` | 31.45% | 16.67% |
+| `structured.js` | 46.34% | 46.67% |
+
+`proc.js` 在主集里**一条都没跑**（只有 legacy 的 smoke 问过 action 字符串）—— `procAction` 的
+list / find / tree / port / kill 全部只有静态阅读，没有执行验证。
+
+**补 1 条主集测试**（真实 PowerShell 调用，~14s）：
+- `list` limit 5 → count<=5、total>=1、进程对象带 pid；
+- `find` name=node → 结果都匹配 /node/i；
+- `tree` pid=process.pid → root.pid 一致；
+- `port` 1 → ok + connections 数组；
+- `kill` 无 confirm → 拒绝；`kill` pid=4（<=4）→ 拒绝；未知 action → 拒绝。
+
+**结果**：行 69.14 → **70.62**，函数 64.25 → **66.29**（+2.04，proc.js 的 12 个函数首次被调用）。
+`npm test` 126/126。
+
+**代价**：该测试 ~14s（Get-CimInstance / Get-NetTCPConnection 慢）—— 用 14s 换 2 个点的函数覆盖，划算。
