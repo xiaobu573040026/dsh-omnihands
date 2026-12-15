@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.10] — 2026-12-21
+
+### 一句话
+
+`tls.js` 13.39% → 补 2 条主集测试（本地自签 EC 证书起 `node:tls` 服务器测 `cert` 成功/未监听端口失败）；顺手修掉 `servername: host` 对 IP 传 SNI 的 DEP0123 警告。行 71.44→72.59、函数 66.88→**68.12**。
+
+### 缺口（1.17.9 之后）
+
+- `tls.js` 13.39% / 函数 7.69%：`probeCert` 的 cert 分支在主集从未执行。
+- `tls.js` `probeCert`：`servername: host` 对 IP 地址也传（RFC 6066 不允许 → Node DEP0123 警告，以后会忽略）。
+
+### Added / Fixed
+
+- `test/ops-tools-more.test.mjs`：+2 条（自签 EC 证书嵌入测试文件，临时 TLS server → `tlsAction cert` 断言 protocol/authorized=false/subject=localhost/daysLeft>3000/chainLength≥1；未监听端口 → ok:false）→ 130 断言。
+- `tls.js`：`net.isIP(host)` 时不传 `servername`（域名照旧传）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **130/130**（+2）|
+| `npm run test:coverage` | 行 72.59% / 函数 68.12% / 分支 55.49% |
+| DEP0123 | 修复前有警告 → 修复后无 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.9`
+
+---
+
 ## [1.17.9] — 2026-12-21
 
 ### 一句话

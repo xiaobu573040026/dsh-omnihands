@@ -243,3 +243,49 @@ test("ultra_hash: text 与 file 的 sha256 一致 + 非法 algo 被拒", async (
   const bad = await hashAction({ algo: "md9", text: "x" });
   assert.equal(bad.ok, false);
 });
+
+// 自签 EC 证书（CN=localhost，SAN localhost/127.0.0.1，有效期 ~10 年）—— 仅用于本地 TLS 测试。
+const TLS_CERT_PEM = [
+  "-----BEGIN CERTIFICATE-----",
+  "MIIBSDCB7qADAgECAhRYFiL850ghaMgegQlFrRjJyMfJ3zAKBggqhkjOPQQDAjAU",
+  "MRIwEAYDVQQDDAlsb2NhbGhvc3QwHhcNMjYxMjE0MTY1MjMxWhcNMzYxMjEyMTY1",
+  "MjMxWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMB",
+  "BwNCAAQzzCVQyUaO91yJNT43bxi61cyzA9ji2l79G1OSKcn1R9gB5zZVfvz0UC0H",
+  "XNV7qO+fFvI07UbRJxlNmzkmwc2Box4wHDAaBgNVHREEEzARgglsb2NhbGhvc3SH",
+  "BH8AAAEwCgYIKoZIzj0EAwIDSQAwRgIhAJw1fjkdKF717XcCjfdGPEZQMpiiI52S",
+  "EXNJSzA04NfMAiEAyfGS7mKDiN089DD8XvM85kOFP9qw1/Q+mbDhY0/MA9c=",
+  "-----END CERTIFICATE-----",
+].join("\n");
+const TLS_KEY_PEM = [
+  "-----BEGIN PRIVATE KEY-----",
+  "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg6AllgmcXA2tqt4ZU",
+  "9KbsF6pC1DFVRoQQaXs9+9n5zVChRANCAAQzzCVQyUaO91yJNT43bxi61cyzA9ji",
+  "2l79G1OSKcn1R9gB5zZVfvz0UC0HXNV7qO+fFvI07UbRJxlNmzkmwc2B",
+  "-----END PRIVATE KEY-----",
+].join("\n");
+
+test("ultra_tls: cert 对本地自签 TLS 服务器返回 证书/链/到期", async () => {
+  const { tlsAction } = await import("../lib/ops/tools/tls.js");
+  const tls = await import("node:tls");
+  const srv = tls.createServer({ key: TLS_KEY_PEM, cert: TLS_CERT_PEM }, () => {});
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  try {
+    const r = await tlsAction({ action: "cert", host: "127.0.0.1", port, timeoutMs: 5000 });
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+    assert.match(String(r.protocol), /^TLS/);
+    assert.equal(r.authorized, false, "自签证书不该通过校验，但 rejectUnauthorized:false 仍能读证书");
+    assert.equal(r.cert.subject, "localhost");
+    assert.ok(r.cert.daysLeft > 3000, "到期日 ~10 年后");
+    assert.ok(r.chainLength >= 1);
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});
+
+test("ultra_tls: cert 对未监听端口返回 TLS 连接失败", async () => {
+  const { tlsAction } = await import("../lib/ops/tools/tls.js");
+  const r = await tlsAction({ action: "cert", host: "127.0.0.1", port: 1, timeoutMs: 2000 });
+  assert.equal(r.ok, false);
+  assert.match(String(r.reason), /TLS 连接失败|连接超时/);
+});

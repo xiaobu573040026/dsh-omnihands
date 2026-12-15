@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.17.9-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.17.10-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **128/128**；`npm run check` 85 个文件；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **130/130**；`npm run check` 85 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
 | Node.js | ≥ 22 | 运行时要求，CI 同版本 |
@@ -67,7 +67,7 @@ flowchart LR
 | 只读工具 | **49**（「只读」预设一键收敛到这一档） |
 | 破坏性工具 | **41** |
 | 接触开放世界 | **9** |
-| 测试断言 | **128** |
+| 测试断言 | **130** |
 
 ---
 
@@ -261,7 +261,7 @@ preset 的 id 刻意不改：profile 里 `agent-preset-registry.selectedDefault`
 ```bash
 npm run build        # lib/ui.css + lib/client.src.js -> lib/client.js（内联 CSS）
 npm run check        # 所有 lib 入口的语法检查
-npm test             # 128 个断言
+npm test             # 130 个断言
 npm run check:layout # 复刻宿主约束跑真实布局自检（需本机 Edge）
 npm run selfcheck    # 检查本机 profile 接线（bundles / 依赖 / 路由 / 旧插件残留）
 npm run release      # 打 tag + 建 release + 挂 tgz 附件（幂等，可重跑）
@@ -274,7 +274,7 @@ lib/            宿主半体：工具注册、门控、HTTP 桥、提示词段�
 lib/ops/        37 个本地工具实现（纯 Node，零依赖）
 lib/vscode/     MCP 客户端 + 随包分发的 CLI
 lib/client.js   控制面板（由 ui.css + client.src.js 构建）
-test/           128 个断言；test/legacy/ 原 OPS 回归
+test/           130 个断言；test/legacy/ 原 OPS 回归
 docs/           设计/UI/迁移/交付模板
 vscode-extension/  VS Code 扩展（0.7.0）
 ```
@@ -287,9 +287,9 @@ vscode-extension/  VS Code 扩展（0.7.0）
 
 | 🧾 集合 | 命令 | 状态 |
 |---|---|---|
-| 主断言 | `npm test` | **128/128** ✅ |
+| 主断言 | `npm test` | **130/130** ✅ |
 | 语法检查 | `npm run check` | 85 个文件 ✅ |
-| 覆盖率门禁 | `npm run test:coverage` | 行 71.44% / 函数 66.88% / 分支 55.36%（阈值 67 / 64，发版 4 关门禁之一）✅ |
+| 覆盖率门禁 | `npm run test:coverage` | 行 72.59% / 函数 68.12% / 分支 55.49%（阈值 67 / 64，发版 4 关门禁之一）✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |
 | 原 OPS 回归 | `npm run test:legacy` | 154/154 ✅ |

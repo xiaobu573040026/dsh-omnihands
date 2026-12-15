@@ -898,3 +898,23 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 - `ultra_hash`：sha256(text) === sha256(file)、bytes=2、非法 algo 被拒。
 
 **结果**：行 70.62 → **71.44**，函数 66.29 → **66.88**；128/128。
+
+---
+
+## 三十八、`tls.js` 13.39%：自签 TLS 服务器测 cert + SNI 对 IP 的 DEP0123（1.17.10）
+
+1.17.9 覆盖率表：`tls.js` 行 13.39% / 函数 7.69% —— `probeCert` 的 cert 分支在主集从未执行。
+
+**证书从哪来**：本机没 openssl（只有 python 3.12）→ 用 python 的 `cryptography` 生成一张 EC P-256 自签证书
+（CN=localhost，SAN localhost / 127.0.0.1，~10 年），把 PEM 嵌入测试文件当常量（不新建 fixture 文件，
+避免 check 的文件数变化）。
+
+**测试**：
+- 起 `tls.createServer({key, cert})` → `tlsAction({action:"cert", host:"127.0.0.1", port})` → ok true、
+  protocol /^TLS/、authorized=false、subject=localhost、daysLeft>3000、chainLength≥1；
+- 未监听端口 → ok false（TLS 连接失败）。
+
+**顺带修的**：`servername: host` 对 IP 也传 → Node 报 DEP0123（RFC 6066 不允许 IP 当 SNI）。
+改 `net.isIP(host) ? undefined : host`（域名照旧传）。
+
+**结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。
