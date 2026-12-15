@@ -74,11 +74,23 @@ try {
     return o;
   };
   const m1 = await metricsOf();
+  const coldMetrics = Object.assign({}, m1);
   console.log("load 之后:");
   for (const k of ["Nodes", "Documents", "LayoutCount", "LayoutDuration", "RecalcStyleCount", "RecalcStyleDuration", "ScriptDuration", "TaskDuration", "JSHeapUsedSize"]) {
     console.log("  " + k + " = " + (m1[k] === undefined ? "?" : (typeof m1[k] === "number" ? Math.round(m1[k] * 1000) / 1000 : m1[k])));
   }
 
+  // 第二次导航同一页面（暖） —— 验证 220ms 是不是冷启动假象
+  const ev0 = events.length;
+  await send("Page.navigate", { url });
+  for (let i = 0; i < 100 && events.length === ev0; i++) await sleep(50);
+  await sleep(300);
+  const m1b = await metricsOf();
+  let warmLayout = null, warmRecalc = null;
+  if (m1b.LayoutDuration !== undefined && m1.LayoutDuration !== undefined) warmLayout = Math.round((m1b.LayoutDuration - m1.LayoutDuration) * 1000) / 1000;
+  if (m1b.RecalcStyleDuration !== undefined && m1.RecalcStyleDuration !== undefined) warmRecalc = Math.round((m1b.RecalcStyleDuration - m1.RecalcStyleDuration) * 1000) / 1000;
+  console.log("第二次导航（暖）的绝对值: LayoutDuration=" + m1b.LayoutDuration + " s | RecalcStyleDuration=" + m1b.RecalcStyleDuration + " s | LayoutCount=" + m1b.LayoutCount + " | Nodes=" + m1b.Nodes + " | TaskDuration=" + m1b.TaskDuration + " s");
+  console.log("（注：二次导航后 Performance metrics 重置，差值是负的 —— 不能跨导航相减）");
   try {
     const shot = await send("Page.captureScreenshot", { format: "png" });
     console.log("  screenshot bytes = " + (shot.data ? Math.round(shot.data.length * 0.75) : "?"));
