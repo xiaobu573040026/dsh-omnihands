@@ -186,3 +186,22 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 | `.github` 被扫 | 否 | 否 |
 
 另：`release.mjs` 的附件上传加了 5 次重试（只重试网络错误与 5xx），失败非零退出。起因是 1.3.0 发布时 `uploads.github.com` 解析到 fake-ip 连续两次超时。
+
+## 八、面板首屏数据路径（1.5.0）
+
+`npm run bench:ui`（本地无 react-dom，测的是「客户端拿到数据后要做的事」这一层）：
+
+| 📏 项 | 数值 | 说明 |
+|---|---|---|
+| snapshot 大小 | **44.4 KB** | 96 工具 / 11 分组 / 含 risk hints 与 trifecta |
+| snapshot 生成（服务端） | 约 0.5 ms | 见第 1 轮基线 |
+| `JSON.parse`（客户端） | **387 µs** | 每 15 秒轮询一次 |
+| 筛选（空关键字） | 3.8 µs | 全量 96 |
+| 筛选（搜 `ultra`） | **60.8 µs** | 每键一次：`(name+title+desc).toLowerCase()` 对 96 个工具重建 |
+| 筛选（only=risk） | 6.4 µs | |
+| `.preview.html` | 37.9 KB / 156 标签 | 静态渲染产物 |
+
+**结论**：首屏数据路径全部在**微秒到亚毫秒**量级 —— 不是瓶颈。
+搜索那 60.8 µs 是唯一看起来偏大的（比空筛选慢 16×），但 0.06 ms 用户无感，不为它改代码。
+
+**未测（明确标注）**：真实 React diff / 浏览器布局。本机没有 react-dom，`client.js` 的 Panel 组件 也不导出（只在 `factory(require)` 内部），要测需要在 DSH 客户端运行时里插桩。这一层目前无数据。

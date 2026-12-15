@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.0-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -164,7 +164,7 @@ flowchart LR
 | 2000 文件扫描 | 435 ms | **313 ms** | 省 121 ms |
 | **单次工具调用固定开销** | **约 57 µs** | **约 8 µs** | **约 7×** |
 
-复查：`npm run bench`（热路径，DSH_HOME 自动隔离）、`npm run bench:register`（装载与注册，实测 96 工具 1.2 ms）。
+复查：`npm run bench`（热路径，DSH_HOME 自动隔离）、`npm run bench:ui`（面板首屏数据路径）、`npm run bench:register`（装载与注册，实测 96 工具 1.2 ms）。
 
 ### 并发：只读工具 opt-in 并行
 

@@ -14,6 +14,42 @@
 
 ---
 
+## [1.5.0] — 2026-12-15
+
+### 一句话
+
+给面板首屏建立数据路径基线：**snapshot 44.4KB / JSON.parse 387µs / 筛选 3.8–60.8µs** —— 结论是这一层不是瓶颈；同时明确标注 React 渲染层**未测**。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 93/93 · legacy 154/154 · check 14 入口 |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`npm run bench:ui`**（`scripts/bench-ui.mjs`）：用真实 `/api/omnihands/state` handler（mock res）取 snapshot → JSON.parse → 96 工具筛选 → .preview.html 规模。DSH_HOME 隔离到项目内临时目录（不用 os.tmpdir()——它在无 env 的进程里返回 `undefined\temp`）。
+
+### 结论（实测）
+
+| 📏 | 数值 |
+|---|---|
+| snapshot 大小 | 44.4 KB（96 工具 / 11 分组） |
+| JSON.parse | 387 µs |
+| 筛选（空） | 3.8 µs |
+| 筛选（搜 ultra） | 60.8 µs |
+| 筛选（only=risk） | 6.4 µs |
+
+首屏数据路径全在微秒–亚毫秒级 → **不是瓶颈**。搜索 60.8µs 是唯一偏大的（慢 16×），但 0.06ms 用户无感，按最小改动原则不改。
+
+### 未测（诚实标注）
+
+- **真实 React diff / 浏览器布局**：本机无 react-dom，且 client.js 的 Panel 只在 `factory(require)` 内部，不导出。要测需在 DSH 客户端运行时里插桩。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.4.0`。本版只有脚本与文档，无行为变化。
 ## [1.4.0] — 2026-12-15
 
 ### 一句话
