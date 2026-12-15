@@ -761,3 +761,7 @@ body = text.slice(0, 4000);         // ← 只是显示截断
 ### 2. tls dns 的 5 个 resolver 串行
 
 `for (const [key, fn] of jobs) await fn()` → 总时延 = 5 × RTT；改 `Promise.all(jobs.map(...))` → ≈ 1 × RTT（各 record 独立）。
+
+**发版观察（1.17.3 首发）**：`release.mjs` 的 test:legacy 门禁上 `regex: 带 BOM 的文件替换后仍保留 BOM` 失败过一次
+（AssertionError expected strictly equal → 大概率 `r.ok === false`，即 `atomicWrite` 的 `renameSync` 偶发失败进入 failures）。
+单独跑 1/1 通过；随后 `npm run test:legacy` 连跑 3 次 154/154 全过；重跑 release 后 4 关全过 —— 记为**偶发 flaky 观察项**，根因未抓到。
