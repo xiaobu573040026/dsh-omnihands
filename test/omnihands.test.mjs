@@ -3,6 +3,7 @@ import "./test-home.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +14,7 @@ import { DEFAULT_STATE, toolEnabled, groupEnabled, patchState, bumpStat, flushSt
 import { noteCoreExecution, taintOf, resetTaint , noteExecution } from "../lib/guard.js";
 import { renderSnapshotMarkdown } from "../lib/export.js";
 import * as entry from "../lib/index.js";
+import * as auditCore from "../lib/ops/core/audit.js";
 import { apply } from "../lib/index.js";
 import { presentCallOf, presentResultOf, presentationMetaOf, presentResultFromMeta } from "../lib/cards.js";
 
@@ -978,4 +980,22 @@ test("taint 桶有上限：300 个会话只留最近 200，最旧被淘汰", () 
   assert.equal(taintOf("sess-299").active, true, "最新的会话应在");
   assert.equal(taintOf("sess-0").active, false, "最旧的会话应被淘汰");
   resetTaint();
+});
+
+// ---------- audit 轮转（2026-12-16） ----------
+// 此前 audit.jsonl 无界 append；query() 每次 readFileSync 整个文件 + JSON.parse 所有行。
+// 现在超过 4MB 就把当前文件挪成 .1（只保留一代），新记录从空文件开始 —— 8MB 封顶。
+test("audit 轮转：超过 4MB 后旧文件挪成 .1，新文件从空开始", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-audit-"));
+  try {
+    const file = auditCore.auditPath(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "x".repeat(4.2 * 1024 * 1024) + "\n");
+    for (let i = 0; i < 60; i += 1) auditCore.record({ tool: "t", action: "a", cwd: dir });
+    assert.ok(fs.existsSync(file + ".1"), "应发生轮转（audit.jsonl.1 应存在）");
+    const size = fs.statSync(file).size;
+    assert.ok(size < 20000, "轮转后新文件应很小，实际 " + size + " 字节");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

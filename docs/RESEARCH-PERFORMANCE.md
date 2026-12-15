@@ -250,3 +250,26 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 |---|---|---|
 | `flushStats` 落盘 | 5.65 ms / 2 秒一次（0.28% 时间） | 要改异步写盘得处理与 `patchState` 的交错，风险 > 收益 |
 | 面板搜索 60.8 µs | 0.06 ms | 用户无感 |
+
+## 十一、磁盘状态的无界增长（1.8.0）
+
+### 11.1 `audit.jsonl` 无轮转
+
+`lib/ops/core/audit.js` 是 `appendFileSync`，**没有轮转、没有上限**；而 `query()` 每次
+`readFileSync` **整个文件** + 逐行 JSON.parse。10 万次写操作约 30MB —— 每次查询都要读 30MB。
+
+**改**：超过 4MB 就把当前文件挪成 `audit.jsonl.1`（只保留一代），新记录从空文件开始 → **8MB 封顶**。
+每 50 次写才 stat 一次（写操作本身不频繁，没必要每次查大小）。query 的返回里会带
+`rotatedFile` + 一句 note，别让人以为历史就这么多。
+
+| 📏 | 改前 | 改后 |
+|---|---|---|
+| 单文件上限 | 无 | 4MB（+ 4MB 的 .1） |
+| `query()` 读取量 | 随历史线性增长 | ≤4MB |
+
+### 11.2 同类还有两个（未修，记在案）
+
+| 🕳 | 现状 | 影响 |
+|---|---|---|
+| `ultra_result` 的 `.ops-ultra/results/` | 有 TTL，但**只在手动 `prune` 时删** | 过期文件留在磁盘上 |
+| `ultra_lock` 的 `.ops-ultra/locks/` | 有过期判定（可 takeover），**文件不自动删** | 累积 |

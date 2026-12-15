@@ -14,6 +14,43 @@
 
 ---
 
+## [1.8.0] — 2026-12-16
+
+### 一句话
+
+`audit.jsonl` 此前无界 append + `query()` 每次读全文件；加轮转（4MB 封顶，保留一代 .1）。
+
+### Changed
+
+- **`audit.jsonl` 轮转**（`lib/ops/core/audit.js`）：超过 4MB → 挪成 `audit.jsonl.1`（只保留一代），新记录从空文件开始。**8MB 封顶**。
+- **`query()` 返回 rotatedFile + note**：轮转后的旧记录在 .1，别让人以为历史就这么多。
+- 每 50 次写才 stat 一次（写操作不频繁，没必要每次都查大小）。
+
+### 测量
+
+| 📏 | 改前 | 改后 |
+|---|---|---|
+| 单文件上限 | 无 | 4MB（+ 4MB 的 .1） |
+| `query()` 读取量 | 随历史线性增长 | ≤4MB |
+
+### 未修（记在案，下轮）
+
+| 🕳 | 现状 |
+|---|---|
+| `.ops-ultra/results/` | 有 TTL，但只在手动 prune 时删 |
+| `.ops-ultra/locks/` | 有过期判定，文件不自动删 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **96/96** ✅（+1：audit 轮转） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.7.0`。state.json 未变。
 ## [1.7.0] — 2026-12-16
 
 ### 一句话
