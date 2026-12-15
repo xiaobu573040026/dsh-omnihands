@@ -833,3 +833,110 @@ test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () 
   assert.equal(flushStats(), false);
   assert.equal(hasPendingStats(), false);
 });
+
+// ---------- 并发：isConcurrencySafe 声明 ----------
+// 官方 tools 子系统：只有 isConcurrencySafe 返回 true 的调用才进并行组；
+// 省略/异常/非 true 一律 exclusive（独占屏障）。我们之前一个都没声明 →
+// 96 个工具全部串行，模型并行发起也只是排队。这组断言锁住这个契约。
+
+test("只读工具 opt-in 并行，写工具保持 exclusive，且分类器纯同步不抛错", () => {
+  const defs = new Map();
+  const fakeScoped = {
+    tools: { register: (def) => { defs.set(def.name, def); return () => {}; } },
+    get: () => undefined,
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = {
+    tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  assert.ok(defs.size >= 37, "应注册 37 个本地工具，实际 " + defs.size);
+
+  // 抽样：这几类必须是对应的一侧
+  assert.equal(defs.get("ultra_stat").isConcurrencySafe(), true, "只读工具应可并行");
+  assert.equal(defs.get("ultra_grep").isConcurrencySafe(), true, "只读工具应可并行");
+  assert.equal(defs.get("ultra_write").isConcurrencySafe(), false, "写工具必须独占");
+  assert.equal(defs.get("ultra_sh").isConcurrencySafe(), false, "命令执行必须独占");
+  assert.equal(defs.get("ultra_pathop").isConcurrencySafe(), false, "破坏性工具必须独占");
+
+  // 每个工具都必须有这个方法，且调用它不抛异常、返回 boolean（官方：异常也算 exclusive，
+  // 但我们不该依赖这个兜底 —— 异常说明分类器本身有 bug）
+  for (const [name, def] of defs) {
+    assert.equal(typeof def.isConcurrencySafe, "function", name + " 缺 isConcurrencySafe");
+    let v;
+    assert.doesNotThrow(() => { v = def.isConcurrencySafe({}); }, name + " 的分类器抛异常");
+    assert.equal(typeof v, "boolean", name + " 的返回值不是 boolean");
+  }
+
+  const parallelCount = [...defs.values()].filter((d) => d.isConcurrencySafe()).length;
+  // 与 catalog 的只读判定精确对齐：可并行数 = ops 工具里 readOnlyHint 为 true 的数量。
+  // 不拍数字 —— 拍的数字会随工具增减而假通过或假失败。
+  const expected = TOOLS.filter((tool) =>
+    riskOf(tool.name, { danger: (OPS_TOOL_META[tool.name] || {}).danger, kind: "ops" }).hints.readOnlyHint === true,
+  ).length;
+  assert.equal(parallelCount, expected, "可并行工具数应等于只读工具数");
+  assert.ok(parallelCount >= 15, "只读工具占比异常低：" + parallelCount + "/" + defs.size);
+});
+
+// ---------- 回归：带 sessionKey 的调用 ----------
+// 2026-12-15 由并发实测抓到：execute 里对 activeSessionKey 赋值会抛 ReferenceError，
+// 因为它的 let 声明在 service.context 所在的装配块里，execute 的闭包访问不到。
+// 平时不炸是因为 sessionKeyOf 多数返回空（if (sk) 不执行）；一旦调用带 agent.session
+// 就抛错，而且它正是 taint「按会话分桶」的唯一进料口 —— 断了等于没分桶。
+test("带 sessionKey 的调用不抛 ReferenceError（并发与 taint 分桶的进料口）", async () => {
+  const defs = new Map();
+  const fakeScoped = {
+    tools: { register: (def) => { defs.set(def.name, def); return () => {}; } },
+    get: () => undefined,
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = {
+    tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+
+  const exec = { agent: { session: { id: "session-regress-1" } }, signal: { aborted: false } };
+  const def = defs.get("ultra_stat");
+  assert.ok(def, "ultra_stat 应已注册");
+
+  // 关键断言：不抛错。旧实现在这里抛 ReferenceError。
+  const out = await def.execute({ paths: [path.join(ROOT, "package.json")] }, exec);
+  assert.ok(out && typeof out === "object", "应返回结构化结果");
+  assert.equal(out.ok, true, JSON.stringify(out).slice(0, 200));
+});
+
+test("并发调用同一个只读工具不会互相破坏（同批 Promise.all）", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (def) => { defs.set(def.name, def); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(s, fn) { if (Array.isArray(s) && s.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+
+  const def = defs.get("ultra_stat");
+  const exec = { agent: { session: { id: "session-par-1" } }, signal: { aborted: false } };
+  const results = await Promise.all([
+    def.execute({ paths: [path.join(ROOT, "package.json")] }, exec),
+    def.execute({ paths: [ROOT] }, exec),
+    def.execute({ paths: [path.join(ROOT, "package.json"), ROOT] }, exec),
+  ]);
+  assert.equal(results.length, 3);
+  assert.ok(results.every((r) => r && r.ok === true), JSON.stringify(results.map(r => r.ok)));
+});

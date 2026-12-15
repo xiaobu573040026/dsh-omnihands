@@ -14,6 +14,75 @@
 
 ---
 
+## [1.2.0] — 2026-12-15
+
+### 一句话
+
+查出「并发响应」的真正瓶颈：**96 个工具全部串行** —— 因为我们一个都没声明 `isConcurrencySafe`，DSH 只能把它们排成独占屏障。顺带被并发实测抓出并修掉一个潜伏缺陷：taint 分桶的会话键从未真正送达模型层，且带 sessionKey 的调用会抛 ReferenceError。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ 实测程度 |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 装载 96 工具；`npm test` **93/93**；check 14 入口；check:layout PASS |
+| Windows 11（22631） | — | 全部测量在此环境 |
+
+### Added
+
+- **只读工具 opt-in 并行**：为 37 个本地工具加 `isConcurrencySafe`，其中 **19 个只读工具返回 true**（其余 18 个写/命令/破坏性工具保持 exclusive）。VS Code 工具显式声明 false —— 桥是单连接 NDJSON，并发语义未实测，不赌。
+- 3 个回归断言：并发声明分布（与 catalog 只读判定**精确对齐**，不拍数字）、带 sessionKey 的调用、3 个只读调用同批 `Promise.all`。
+
+### Changed
+
+- **只读/并行安全的调用不再写 `state.lastBase`**：官方 `isConcurrencySafe` 契约要求 opt-in 执行不得修改父级拥有的状态。`lastBase` 只服务 VS Code 桥选 workspace，而桥工具全部 exclusive，独占路径写就够。
+
+### Fixed
+
+- **`activeSessionKey is not defined`（并发实测抓到）**：`let activeSessionKey` 声明在 `service.context` 所在的装配块里，`execute` 的闭包访问不到它。平时不炸是因为 `sessionKeyOf()` 多数返回空（`if (sk)` 不执行）；一旦调用带 `agent.session` 就抛 ReferenceError。
+- **由此暴露的第二层问题**：这个变量是 taint「按会话分桶」在模型层的**唯一进料口**。它写不进去 → `taintOf(undefined)` 一直退回进程汇总 → 1.2.4 声称的「按会话分桶注入」在模型层实际没生效。改为存在 `state` 上，execute 与装配块都能读写。
+
+### Performance
+
+| 📏 | 数值 |
+|---|---|
+| 可并行工具 | 19 / 37（ops 侧只读全部） |
+| 其余 18 个 ops + 59 个 vscode | exclusive（独占屏障） |
+| 热路径单次开销 | 约 8 µs（1.1.0 起） |
+
+> ⚠️ 并行的**真实效果尚未在会话里复验**：运行中的 DSH 加载的是内存里的旧模块，改盘不热重载。需要重启后并发发起两个只读工具来观察总耗时（单次 ≈1×，串行 ≈2×）。
+
+### 时间线
+
+| 🕐 时间 | 事件 | 结果 |
+|---|---|---|
+| 2026-12-15 | 查 `docs/subsystems/tools.zh.md` 的并发模型 | 发现 `isConcurrencySafe` 是并行组唯一入口 |
+| 2026-12-15 | 全仓 grep `isConcurrencySafe` | 0 命中 → 96 工具全串行 |
+| 2026-12-15 | 加声明 + 守父级状态契约 | 19 个只读 opt-in |
+| 2026-12-15 | 并发实测两个 `ultra_watch` | 抓到 `activeSessionKey is not defined` |
+| 2026-12-15 | 定位作用域并改为 state 承载 | 顺带修好 taint 分桶进料口 |
+| 2026-12-15 | 补 3 个回归断言 | 93/93 |
+
+### 参考溯源
+
+| 📚 参考 | 落地成什么 |
+|---|---|
+| DSH `docs/subsystems/tools.zh.md`：`isConcurrencySafe?` 纯同步分类器，只有 true 进并行组 | 19 个只读工具 opt-in |
+| 同上：「Opted-in executions must not mutate parent-owned state」 | 并行路径不写 `state.lastBase` |
+| 同上：`ToolExecutionMode = parallel \| exclusive`（独占屏障 + 滚动池） | 理解串行根因 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 断言 | `npm test` | **93/93** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 布局 | `npm run check:layout` | PASS ✅ |
+| 供应链 | `npm run selfcheck` | 0 问题 ✅ |
+| 并发真实效果 | 重启后并发两个只读工具 | ⚠️ 待复验 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.1.0`。state.json 未变（仍 version:1）。并发声明只影响调度，不影响工具语义。
 ## [1.1.0] — 2026-12-15
 
 ### 一句话
