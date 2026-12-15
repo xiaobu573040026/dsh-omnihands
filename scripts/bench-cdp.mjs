@@ -97,9 +97,9 @@ try {
   } catch (e) { console.log("  captureScreenshot 失败: " + String(e.message).slice(0, 120)); }
   await sleep(300);
   const m2 = await metricsOf();
-  console.log("截图之后（delta）:");
+  console.log("截图之后（绝对值 —— 二次导航后 metrics 已重置，别做差）:");
   for (const k of ["LayoutCount", "LayoutDuration", "RecalcStyleCount", "RecalcStyleDuration"]) {
-    console.log("  " + k + " Δ = " + (Math.round((m2[k] - m1[k]) * 1000) / 1000));
+    console.log("  " + k + " = " + m2[k]);
   }
   console.log("events:", events.filter((e) => /Page\.|Performance|Lifecycle/.test(e)).slice(0, 12).join(", "));
   ws.close();

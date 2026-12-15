@@ -428,3 +428,23 @@ jsdom 通常比真浏览器慢。真正浏览器的那一层（布局、paint）
 - 二次导航后 Nodes=486（247×2）—— 旧文档的节点还没回收（未深究）。
 
 脚本已改：`scripts/bench-cdp.mjs` 现在会打印暖导航的绝对值。
+
+## 二十、bench:all —— 一条命令复测全部基线（1.13.0）
+
+12 轮下来攒了 6 个 bench 脚本。`npm run bench:all` 把它们串起来：跑完出一张汇总表，
+非 optional 的失败 → exit 1；缺依赖（react-bench 的 node_modules、Edge）的标 **SKIP** 不误报。
+
+| 步骤 | 测什么 | 本次耗时 |
+|---|---|---|
+| bench | 热路径（state / history / pending） | 1.1 s |
+| bench:register | 注册表 | 1.1 s |
+| bench:ui | 面板数据路径（snapshot → parse → 筛选） | 1.2 s |
+| bench:react | 真实 React 渲染（jsdom） | 6.8 s |
+| bench:paint | 无头 Edge dump-dom | 11.8 s |
+| bench:cdp | CDP layout（Performance.getMetrics） | 6.5 s |
+
+实测输出：**6 PASS / 0 SKIP / 0 FAIL**。
+
+顺带两个发现：
+- `bench:paint` 这次 **rafFrames=3**（上一轮是 0）→ 第 17 节「rAF 0 帧」的结论**不稳定**，已改成「通常 0，偶发 3」。
+- `bench:cdp` 的「截图之后 delta」是负的（metrics 重置）→ 改成打印绝对值。

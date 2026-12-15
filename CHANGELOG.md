@@ -14,6 +14,32 @@
 
 ---
 
+## [1.13.0] — 2026-12-16
+
+### 一句话
+
+`npm run bench:all` —— 一条命令跑完 6 个 bench（热路径 / 注册 / UI 数据 / React / paint / CDP），出汇总表，非 optional 失败 exit 1，缺依赖标 SKIP。实测 6 PASS。
+
+### Added
+
+- **`scripts/bench-all.mjs`**（`npm run bench:all`）：串 6 个 bench；先静默生成 .preview.html；输出 `[PASS]/[SKIP]/[FAIL]` 与汇总表。
+
+### Fixed
+
+- `bench-cdp.mjs`：「截图之后 delta」是负的（二次导航后 metrics 重置）→ 改为打印绝对值。
+- 第 17 节「rAF 0 帧」的结论不稳定（本轮 bench:paint 看到 rafFrames=3）→ 报告已注明。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run bench:all` | **6 PASS / 0 SKIP / 0 FAIL** |
+| `npm test` | 100/100 |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.12.1`。
 ## [1.12.1] — 2026-12-16
 
 ### 一句话
