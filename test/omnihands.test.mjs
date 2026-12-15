@@ -1,0 +1,835 @@
+// 必须排第一：把状态根指到包内临时目录（见 test-home.mjs 的说明）。
+import "./test-home.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { TOOLS } from "../lib/ops/index.js";
+import { writeAction } from "../lib/ops/tools/files.js";
+import { OPS_TOOL_META, OPS_GROUPS, VSCODE_GROUPS, VSCODE_TOOL_META, vscodeToolMeta, riskOf, riskLabel, trifectaOf, presetPlan , coreToolRisk, isKnownCoreTool } from "../lib/catalog.js";
+import { DEFAULT_STATE, toolEnabled, groupEnabled, patchState, bumpStat, flushStats, hasPendingStats, readState, STATE_PATH } from "../lib/state.js";
+import { noteCoreExecution, taintOf, resetTaint , noteExecution } from "../lib/guard.js";
+import { renderSnapshotMarkdown } from "../lib/export.js";
+import * as entry from "../lib/index.js";
+import { apply } from "../lib/index.js";
+import { presentCallOf, presentResultOf, presentationMetaOf, presentResultFromMeta } from "../lib/cards.js";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+test("每个 OPS 工具都在 catalog 里有分组与中文短名", () => {
+  const missing = TOOLS.map((tool) => tool.name).filter((name) => !OPS_TOOL_META[name]);
+  assert.deepEqual(missing, [], "未登记的工具会让 UI 分错组：" + missing.join(", "));
+});
+
+test("catalog 不包含已不存在的工具（防止改名后残留）", () => {
+  const live = new Set(TOOLS.map((tool) => tool.name));
+  const stale = Object.keys(OPS_TOOL_META).filter((name) => !live.has(name));
+  assert.deepEqual(stale, [], "catalog 里有已删除的工具：" + stale.join(", "));
+});
+
+test("OPS 工具的 group 都指向真实分组", () => {
+  const ids = new Set(OPS_GROUPS.map((group) => group.id));
+  for (const [name, meta] of Object.entries(OPS_TOOL_META)) {
+    assert.ok(ids.has(meta.group), name + " 指向未知分组 " + meta.group);
+  }
+});
+
+test("VS Code 工具的 group 都指向真实分组", () => {
+  const ids = new Set(VSCODE_GROUPS.map((group) => group.id));
+  for (const [name, meta] of Object.entries(VSCODE_TOOL_META)) {
+    assert.ok(ids.has(meta.group), name + " 指向未知分组 " + meta.group);
+  }
+});
+
+test("未知的 VS Code 工具走 fallback 而不是抛错", () => {
+  const meta = vscodeToolMeta("some_future_tool");
+  assert.equal(meta.group, "sense");
+  assert.equal(meta.title, "some_future_tool");
+});
+
+test("组关闭优先于单工具开启", () => {
+  const state = { ...DEFAULT_STATE, groups: { fs: false }, tools: {} };
+  assert.equal(groupEnabled(state, "fs"), false);
+  assert.equal(toolEnabled(state, "ultra_write", "fs"), false);
+  assert.equal(toolEnabled(state, "ultra_sh", "exec"), true);
+});
+
+test("单工具关闭不影响同组其他工具", () => {
+  const state = { ...DEFAULT_STATE, tools: { ultra_write: false } };
+  assert.equal(toolEnabled(state, "ultra_write", "fs"), false);
+  assert.equal(toolEnabled(state, "ultra_files", "fs"), true);
+});
+
+test("client.js 是合法的 DSH client 模块骨架", () => {
+  const source = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  assert.match(source, /window\.__ModuleLoader__\.load\(/);
+  assert.match(source, /id: "dsh-omnihands"/);
+  assert.match(source, /sidebar\.panellist/);
+  assert.match(source, /name: "main", key: "dsh-omnihands"/);
+  assert.match(source, /exports\.apply = apply/);
+  assert.match(source, /exports\.inject = inject/);
+  assert.ok(!source.includes("__OH_CSS__"), "CSS 占位符没被构建替换，说明忘了跑 scripts/build-client.mjs");
+});
+
+test("client.js 里的 CSS 带 shadcn 设计 token", () => {
+  const source = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  for (const token of ["--oh-bg", "--oh-border", "--oh-radius", "--oh-primary", ".oh-dark"]) {
+    assert.ok(source.includes(token), "缺少设计 token " + token);
+  }
+});
+
+test("bundle patch 只 insert 一个插件行与一个 preset", () => {
+  const patch = fs.readFileSync(path.join(ROOT, "cordis.patch.yml"), "utf8");
+  assert.equal((patch.match(/^\s+- id: omnihands$/gm) || []).length, 1);
+  assert.match(patch, /name: dsh-omnihands/);
+  assert.match(patch, /id: ops-ultra-ptc/);
+  assert.match(patch, /name: 'OmniHands \(PTC\)'/);
+  assert.ok(!/name:\s*['"]@deepseek-ai\/dsh-mcp-client['"]/.test(patch), "合并后不应再依赖 MCP 客户端插件");
+});
+
+test("package.json 声明了 client 半体与 bundle patch", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  assert.equal(pkg.dsh.bundle.patch, "./cordis.patch.yml");
+  assert.equal(pkg.dsh.client.platform, "web");
+  assert.ok(pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-ui-slots"));
+  assert.equal(pkg.exports["./client"], "./lib/client.js");
+});
+
+test("内置的 vsab CLI 随包分发（合并后不依赖外部桥包）", () => {
+  const cli = path.join(ROOT, "lib", "vscode", "vsab-cli.cjs");
+  assert.ok(fs.existsSync(cli));
+  const size = fs.statSync(cli).size;
+  assert.ok(size > 50000, "CLI 体积异常：" + size);
+});
+
+// ---------- MCP 风险语义（readOnly / destructive / idempotent / openWorld） ----------
+
+test("每个 OPS 工具都有四提示词画像", () => {
+  for (const tool of TOOLS) {
+    const risk = riskOf(tool.name, { danger: OPS_TOOL_META[tool.name]?.danger, kind: "ops" });
+    for (const key of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]) {
+      assert.equal(typeof risk.hints[key], "boolean", tool.name + " 缺 " + key);
+    }
+    // 只读与破坏不能同时为真（MCP 语义互斥）
+    assert.ok(!(risk.hints.readOnlyHint && risk.hints.destructiveHint), tool.name + " 同时标了只读与破坏");
+    // 只读必然幂等
+    if (risk.hints.readOnlyHint) assert.equal(risk.hints.idempotentHint, true, tool.name + " 只读却不幂等");
+  }
+});
+
+test("破坏性工具与 catalog 的 danger 标记一致", () => {
+  for (const tool of TOOLS) {
+    const meta = OPS_TOOL_META[tool.name] || {};
+    const risk = riskOf(tool.name, { danger: meta.danger, kind: "ops" });
+    if (meta.danger === true) assert.equal(risk.hints.destructiveHint, true, tool.name + " 标了危险却不是破坏性");
+  }
+});
+
+test("riskLabel 对模型可读且包含关键维度", () => {
+  const write = riskOf("ultra_write", { danger: true, kind: "ops" });
+  assert.match(riskLabel(write), /破坏性/);
+  assert.match(riskLabel(write), /幂等/);
+  const sh = riskOf("ultra_sh", { danger: true, kind: "ops" });
+  assert.match(riskLabel(sh), /可外传/);
+  const stat = riskOf("ultra_stat", { danger: false, kind: "ops" });
+  assert.match(riskLabel(stat), /只读/);
+});
+
+test("三件套判定：单独一个腿不算齐全", () => {
+  const one = trifectaOf([{ name: "a", enabled: true, trifecta: { readsPrivate: true, seesUntrusted: false, canExfiltrate: false } }]);
+  assert.equal(one.complete, false);
+  assert.equal(one.legs, 1);
+  const three = trifectaOf([
+    { name: "a", enabled: true, trifecta: { readsPrivate: true } },
+    { name: "b", enabled: true, trifecta: { seesUntrusted: true } },
+    { name: "c", enabled: true, trifecta: { canExfiltrate: true } },
+  ]);
+  assert.equal(three.complete, true);
+  assert.equal(three.legs, 3);
+});
+
+test("三件套判定尊重开关：关掉的那条腿不计入", () => {
+  const tools = [
+    { name: "a", enabled: true, trifecta: { readsPrivate: true } },
+    { name: "b", enabled: true, trifecta: { seesUntrusted: true } },
+    { name: "c", enabled: false, trifecta: { canExfiltrate: true } },
+  ];
+  const r = trifectaOf(tools);
+  assert.equal(r.legs, 2);
+  assert.equal(r.complete, false);
+});
+
+test("三件套同时接受 {trifecta:{}} 与摊平两种形状", () => {
+  const nested = trifectaOf([{ name: "a", trifecta: { readsPrivate: true } }]);
+  const flat = trifectaOf([{ name: "a", readsPrivate: true }]);
+  assert.equal(nested.legs, flat.legs);
+});
+
+// 2026-12-13 实测事故：全开预设里 3/3 是必然结果，旧 verdict 却按"你有外泄风险"上红警报，
+// 于是警报永远亮着 —— 永远亮的警报等于没有警报。能力面（capability）与本次会话真的
+// 读过不可信内容（taint / incident）是两件事，必须分开说。
+test("三件套齐全但未 taint：能力面结论不得说成已发生", () => {
+  const tools = [
+    { name: "a", enabled: true, trifecta: { readsPrivate: true } },
+    { name: "b", enabled: true, trifecta: { seesUntrusted: true } },
+    { name: "c", enabled: true, trifecta: { canExfiltrate: true } },
+  ];
+  const r = trifectaOf(tools, { active: false, tools: [] });
+  assert.equal(r.complete, true);
+  assert.equal(r.tainted, false);
+  assert.match(r.verdict, /能力面/);
+  assert.match(r.verdict, /尚未读过不可信内容/);
+  assert.doesNotMatch(r.verdict, /已经成立/);
+});
+
+test("三件套齐全且已 taint：结论升级为已成立的路径，并给出 taint 来源", () => {
+  const tools = [
+    { name: "a", enabled: true, trifecta: { readsPrivate: true } },
+    { name: "b", enabled: true, trifecta: { seesUntrusted: true } },
+    { name: "c", enabled: true, trifecta: { canExfiltrate: true } },
+  ];
+  const r = trifectaOf(tools, { active: true, tools: ["ultra_http", "web_fetch"] });
+  assert.equal(r.complete, true);
+  assert.equal(r.tainted, true);
+  assert.deepEqual(r.taintTools, ["ultra_http", "web_fetch"]);
+  assert.match(r.verdict, /已经成立/);
+  assert.match(r.verdict, /ultra_http/);
+});
+
+// 2026-12-13 实测事故：本插件注册系统提示词段落时写的是 { id: "omnihands" }，
+// 而 PromptSection 的字段一直是 name。0.2.x 对 undefined 的 name 宽容（段落被静默丢掉），
+// 0.3.0-rc.1 在装配时硬校验 `assembled prompt section name must be nonempty`
+// → 每次 prompt 装配都抛错，用户看到的现象是「插件一开，对话就跑不起来，必须关掉插件」。
+test("系统提示词段落必须用非空 name 注册（0.3.0 装配会硬校验）", () => {
+  const sections = [];
+  const strictPrompt = {
+    // 这条校验照抄 @deepseek-ai/dsh-system-prompt@0.3.0-rc.1 lib/index.js:52
+    section(section) {
+      if (typeof section?.name !== "string" || section.name.length === 0) {
+        throw new Error("assembled prompt section name must be nonempty");
+      }
+      sections.push(section);
+      return () => {};
+    },
+  };
+  const fakeScoped = {
+    tools: { register() { return () => {}; } },
+    get: (key) => (key === "systemPrompt" ? strictPrompt : undefined),
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && (services.includes("tools") || services.includes("systemPrompt"))) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = {
+    tools: [],
+    status: () => ({ state: "idle" }),
+    connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }),
+    setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }),
+    refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  assert.equal(sections.length, 1, "系统提示词段落没有注册上");
+  assert.equal(sections[0].name, "omnihands");
+  assert.match(String(sections[0].text()), /OmniHands/);
+});
+
+// 面板能逐项关工具，提示词里硬写「37 个」就会对模型撒谎。段落 text 是函数，
+// 每次装配都该按当前开关报数。
+test("系统提示词段落按当前开关报数，而不是硬编码 37", () => {
+  const sections = [];
+  const promptService = { section: (section) => { sections.push(section); return () => {}; } };
+  const fakeScoped = { tools: { register: () => () => {} }, get: (key) => (key === "systemPrompt" ? promptService : undefined) };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && (services.includes("tools") || services.includes("systemPrompt"))) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+
+  const text = () => String(sections[0].text());
+  assert.match(text(), new RegExp("当前启用 " + TOOLS.length + " / " + TOOLS.length), "默认应报全量");
+
+  patchState((draft) => { draft.tools = { ...draft.tools, ultra_write: false }; });
+  try {
+    assert.match(text(), new RegExp("当前启用 " + (TOOLS.length - 1) + " / " + TOOLS.length), "关掉一个后必须减一");
+  } finally {
+    patchState((draft) => { draft.tools = {}; });
+  }
+});
+
+// ---------- 语义预设 ----------
+
+const presetRows = [
+  { name: "ultra_stat", kind: "ops", danger: false },
+  { name: "ultra_write", kind: "ops", danger: true },
+  { name: "ultra_sh", kind: "ops", danger: true },
+  { name: "ultra_git", kind: "ops", danger: false },
+  { name: "ultra_net", kind: "ops", danger: false },
+];
+
+test("预设 readonly 关掉所有破坏性工具，只留只读", () => {
+  const plan = presetPlan(presetRows, "readonly");
+  assert.deepEqual(plan.disable.sort(), ["ultra_sh", "ultra_write"]);
+  assert.equal(plan.keep, 3);
+});
+
+test("预设 minimal 额外关掉接触外部的只读工具", () => {
+  const plan = presetPlan(presetRows, "minimal");
+  // ultra_net 只读但 openWorld -> 关
+  assert.ok(plan.disable.includes("ultra_net"));
+  assert.ok(plan.disable.includes("ultra_write"));
+  assert.ok(!plan.disable.includes("ultra_stat"));
+});
+
+test("预设 all 不关任何工具", () => {
+  const plan = presetPlan(presetRows, "all");
+  assert.deepEqual(plan.disable, []);
+  assert.equal(plan.keep, presetRows.length);
+});
+
+test("未知模式按 all 处理，不会误关", () => {
+  const plan = presetPlan(presetRows, "whatever");
+  assert.deepEqual(plan.disable, []);
+});
+
+// ---------- 能力快照导出 ----------
+
+const SNAP = {
+  plugin: "dsh-omnihands",
+  version: "1.1.0",
+  statePath: "/tmp/state.json",
+  counts: { enabled: 2, total: 3, ops: 2, vscode: 1 },
+  risk: {
+    trifecta: { legs: 3, complete: true, detail: { readsPrivate: ["ultra_files"], seesUntrusted: ["ultra_http"], canExfiltrate: ["ultra_sh"] }, verdict: "三件齐全" },
+    taint: { active: true, tools: ["ultra_http"] },
+  },
+  surfaces: [{ id: "ops", groups: [{ tools: [{ name: "ultra_write", enabled: false, riskLabel: "破坏性", stats: { calls: 5, errors: 1 } }] }] }],
+  vscode: { state: "connected", workspace: "C:/w", toolCount: 54 },
+};
+
+test("能力快照导出包含判定、三腿、工具行与 taint", () => {
+  const md = renderSnapshotMarkdown(SNAP);
+  assert.match(md, /# OmniHands 能力快照/);
+  assert.match(md, /3\/3/);
+  assert.match(md, /读私有数据/);
+  assert.match(md, /ultra_write/);
+  assert.match(md, /破坏性/);
+  assert.match(md, /taint/);
+  assert.match(md, /C:\/w/);
+});
+
+test("能力快照在缺字段时不抛错", () => {
+  const md = renderSnapshotMarkdown({ plugin: "x", counts: {}, statePath: "" });
+  assert.match(md, /# OmniHands 能力快照/);
+  assert.ok(!md.includes("undefined"));
+});
+
+// ---------- 注册契约：模型真正看到的是 description ----------
+
+test("注册进工具表的 description 带 [风险] 段，且四类标签都在", async () => {
+  const registered = new Map();
+  const fakeScoped = {
+    tools: {
+      register(tool) {
+        registered.set(tool.name, tool);
+        return () => registered.delete(tool.name);
+      },
+    },
+    get: () => undefined,
+  };
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "获取诊断", description: "读语言服务", inputSchema: { type: "object" }, group: "sense" }],
+    status: () => ({ state: "connected", toolCount: 1 }),
+    connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true, text: "" }),
+    setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }),
+    refreshTools: async () => [],
+  };
+  const ctx = {
+    inject(_services, fn) { if (Array.isArray(_services) && _services.includes("tools")) fn(fakeScoped); return undefined; },
+    get: () => undefined,
+  };
+  apply(ctx, { bridge: fakeBridge });
+  // vscode 工具在 inject 回调里的 async 分支注册，等一个 tick
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.ok(registered.size >= TOOLS.length, "OPS 工具没有全部注册：" + registered.size);
+  const sh = registered.get("ultra_sh");
+  assert.ok(sh, "ultra_sh 未注册");
+  assert.match(sh.description, /\[风险\]/, "description 缺少 [风险] 段");
+  assert.match(sh.description, /破坏性/, "ultra_sh 应标破坏性");
+  assert.match(sh.description, /可外传/, "ultra_sh 应标可外传");
+
+  const stat = registered.get("ultra_stat");
+  assert.match(stat.description, /只读/);
+  const write = registered.get("ultra_write");
+  assert.match(write.description, /幂等/);
+
+  // VS Code 侧也要带标签
+  const diag = registered.get("vscode_get_diagnostics");
+  assert.ok(diag, "vscode 工具未注册");
+  assert.match(diag.description, /\[风险\]/);
+  assert.match(diag.description, /只读/);
+});
+
+// ---------- 全局工具观测（DSH tools/post-execute 接缝） ----------
+
+function mountWithHooks() {
+  const registered = new Map();
+  const hooks = new Map();
+  const fakeScoped = {
+    tools: { register(tool) { registered.set(tool.name, tool); return () => registered.delete(tool.name); } },
+    get: () => undefined,
+  };
+  const fakeBridge = {
+    tools: [],
+    status: () => ({ state: "idle", toolCount: 0 }),
+    connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true, text: "" }),
+    setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }),
+    refreshTools: async () => [],
+  };
+  const ctx = {
+    inject(services, fn) { if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped); return undefined; },
+    get: () => undefined,
+    on(event, handler) { hooks.set(event, handler); return () => hooks.delete(event); },
+  };
+  apply(ctx, { bridge: fakeBridge });
+  return { registered, hooks };
+}
+
+test("挂上了 tools/post-execute 且绝不改写上游 decision", async () => {
+  const { hooks } = mountWithHooks();
+  const handler = hooks.get("tools/post-execute");
+  assert.ok(typeof handler === "function", "没有挂 tools/post-execute");
+
+  // 上游给的 decision 必须原样返回（我们只观测，不裁决）
+  const upstream = { kind: "accept", content: [{ type: "text", text: "hello" }] };
+  const out = await handler(
+    { name: "bash", callId: "c1" },
+    { isError: false, content: [] },
+    async () => upstream,
+  );
+  assert.deepEqual(out, upstream, "决策被改写了 —— 观测层不许改裁决结果");
+});
+
+test("核心工具调用会进调用记录，并点亮 taint", async () => {
+  const { hooks } = mountWithHooks();
+  const handler = hooks.get("tools/post-execute");
+  await handler({ name: "web_fetch", callId: "c2" }, { isError: false, content: [] }, async () => ({ kind: "accept" }));
+  const md = renderSnapshotMarkdown({
+    plugin: "t", counts: {}, statePath: "",
+    risk: { trifecta: { legs: 1, complete: false, detail: { seesUntrusted: ["web_fetch"] }, verdict: "" }, taint: { active: true, tools: ["web_fetch"] } },
+  });
+  assert.match(md, /web_fetch/);
+});
+
+// 2026-12-13 实测事故：taint 原来按 seesUntrusted 能力腿判定，于是「跑一条 pwsh」
+// 「看一眼 cordis_inspect」就把会话标成已读过不可信内容 —— 红警报又变常亮。
+// taint 是事实判断（外部内容真的进来了吗），只能认真正的外部内容源。
+test("taint 只认外部内容源：本地 shell 与内部 API 不算", () => {
+  resetTaint();
+  assert.equal(noteCoreExecution("pwsh", coreToolRisk("pwsh")), false, "pwsh 不该点亮 taint");
+  assert.equal(noteCoreExecution("bash_session", coreToolRisk("bash_session")), false);
+  assert.equal(noteCoreExecution("run_code", coreToolRisk("run_code")), false);
+  // 未知工具同样不算：未知只影响「能力画像」，不能替它编造「内容已摄入」的事实
+  assert.equal(noteCoreExecution("cordis_inspect", { trifecta: { seesUntrusted: true } }), false);
+  assert.equal(taintOf().active, false, "本地输出不是外部内容，不该点亮");
+
+  assert.equal(noteCoreExecution("web_fetch", coreToolRisk("web_fetch")), true, "外部内容第一次要回报");
+  assert.equal(noteCoreExecution("web_fetch", coreToolRisk("web_fetch")), false, "只广播第一次");
+  assert.deepEqual(taintOf().tools, ["web_fetch"]);
+  assert.equal(noteCoreExecution("ultra_http", coreToolRisk("ultra_http")), false, "已经点亮的不再重复回报");
+  assert.deepEqual(taintOf().tools, ["web_fetch", "ultra_http"]);
+  resetTaint();
+});
+
+test("自家工具不重复记一遍（避免双计）", async () => {
+  const { hooks, registered } = mountWithHooks();
+  const handler = hooks.get("tools/post-execute");
+  assert.ok(registered.has("ultra_write"), "自家工具应已注册");
+  // 走 post-execute 的自家工具不应被当成 core 记录
+  const out = await handler({ name: "ultra_write", callId: "c3" }, { isError: false, content: [] }, async () => ({ kind: "accept", marker: 1 }));
+  assert.deepEqual(out, { kind: "accept", marker: 1 });
+});
+
+test("未知核心工具按最坏假设画像", () => {
+  const risk = coreToolRisk("some_future_core_tool");
+  assert.equal(risk.hints.destructiveHint, true);
+  assert.equal(risk.hints.readOnlyHint, false);
+  assert.equal(risk.trifecta.canExfiltrate, true);
+  assert.equal(isKnownCoreTool("some_future_core_tool"), false);
+  assert.equal(isKnownCoreTool("bash"), true);
+});
+
+test("bash 的核心画像与 OPS 的 ultra_sh 同级别（都标三件套）", () => {
+  const bash = coreToolRisk("bash");
+  assert.deepEqual(bash.trifecta, { readsPrivate: true, seesUntrusted: true, canExfiltrate: true });
+  assert.equal(bash.hints.destructiveHint, true);
+});
+
+// ---------- 卡片投影（presentCall / presentResult） ----------
+
+test("ultra_sh 投影成终端卡片，标题是命令", () => {
+  const v = presentCallOf("ultra_sh", { command: "npm test", cwd: "C:/w" });
+  assert.equal(v.card, "terminal");
+  assert.equal(v.title, "npm test");
+  assert.equal(v.cwd, "C:/w");
+});
+
+test("ultra_write 投影成 diff 卡片，新文件用 oldText:null", () => {
+  const v = presentCallOf("ultra_write", { action: "write", path: "a.txt", content: "hi" });
+  assert.equal(v.card, "diff");
+  assert.deepEqual(v.diffs, [{ path: "a.txt", oldText: null, newText: "hi" }]);
+  assert.ok(Array.isArray(v.locations) && v.locations[0].path === "a.txt");
+});
+
+test("搜索/读/网络类投影成带 kind 的通用卡片", () => {
+  assert.equal(presentCallOf("ultra_grep", { pattern: "x" }).kind, "search");
+  assert.equal(presentCallOf("ultra_files", { files: [{ path: "a.js" }] }).kind, "read");
+  // 官方 kind 枚举只有 read/search 一族；web 是 **card** 类型不是 kind，传错会丢图标。
+  assert.equal(presentCallOf("ultra_http", { url: "https://x" }).kind, undefined);
+  assert.equal(presentCallOf("ultra_http", { url: "https://x" }).card, "generic");
+});
+
+test("卡片投影是纯函数：同样的输入两次结果一致", () => {
+  const a = JSON.stringify(presentCallOf("ultra_sh", { command: "ls" }));
+  const b = JSON.stringify(presentCallOf("ultra_sh", { command: "ls" }));
+  assert.equal(a, b);
+});
+
+test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () => {
+  for (const bad of [null, undefined, 42, "str", [], { files: "not-an-array" }, { paths: [null, 3] }]) {
+    const v = presentCallOf("ultra_write", bad);
+    assert.ok(v === undefined || (v && typeof v.card === "string"), "畸形输入应退化： " + JSON.stringify(bad));
+  }
+});
+
+test("失败结果的卡片标明失败", () => {
+  const v = presentResultOf("ultra_sh", { command: "false" }, { isError: true, content: [{ type: "text", text: "exit 1" }] });
+  assert.equal(v.card, "generic");
+  assert.match(v.title, /失败/);
+});
+
+test("注册进工具表的工具有 presentCall 与 presentResult", async () => {
+  const registered = new Map();
+  const fakeScoped = { tools: { register(t) { registered.set(t.name, t); return () => registered.delete(t.name); } }, get: () => undefined };
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "获取诊断", description: "d", inputSchema: { type: "object" }, group: "sense" }],
+    status: () => ({ state: "connected", toolCount: 1 }), connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true, text: "" }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  const ctx = { inject(services, fn) { if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped); return undefined; }, get: () => undefined, on() {} };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const sh = registered.get("ultra_sh");
+  assert.ok(typeof sh.presentCall === "function", "ultra_sh 没有 presentCall");
+  assert.ok(typeof sh.presentResult === "function", "ultra_sh 没有 presentResult");
+  assert.equal(sh.presentCall({ command: "ls" }).card, "terminal");
+  const diag = registered.get("vscode_get_diagnostics");
+  assert.ok(typeof diag.presentCall === "function", "vscode 工具没有 presentCall");
+});
+
+// ---------- 可回放卡片数据（presentationMeta） ----------
+
+test("ultra_write 产出可回放的 diff meta", () => {
+  const meta = presentationMetaOf("ultra_write", { path: "a.txt", content: "new" },
+    { ok: true, files: [{ path: "a.txt", backupPath: null }] });
+  assert.deepEqual(meta, { diffs: [{ path: "a.txt", oldText: null, newText: "new" }] });
+});
+
+test("写失败时不产出 meta（没有 hunk 可言）", () => {
+  const meta = presentationMetaOf("ultra_write", { path: "a.txt", content: "x" }, { ok: false, reason: "nope" });
+  assert.equal(meta, undefined);
+});
+
+test("presentResult 优先用持久化 meta，回放不受 args 缺失影响", () => {
+  const withMeta = presentResultFromMeta("ultra_write", {}, { meta: { diffs: [{ path: "a.txt", oldText: null, newText: "" }] } });
+  assert.equal(withMeta.card, "diff");
+  assert.match(withMeta.title, /a\.txt/);
+  // 没有 meta 时退回普通 presentResult
+  const plain = presentResultFromMeta("ultra_stat", {}, { content: [{ type: "text", text: "ok" }] });
+  assert.equal(plain.card, "generic");
+});
+
+test("meta 投影对畸形输入不抛异常", () => {
+  for (const bad of [null, undefined, {}, { files: "x" }, { ok: true, files: [null, 3, { path: 5 }] }]) {
+    assert.doesNotThrow(() => presentationMetaOf("ultra_write", {}, bad));
+  }
+});
+
+// ---------- 核心工具名表（实测校准） ----------
+
+test("实测到的宿主工具名都在表里（未知名会误判成三件套全亮）", () => {
+  for (const name of ["bash_session", "run_code", "web_fetch", "web_search", "read", "write", "edit", "glob", "grep", "subagent", "todo_write", "skill", "present"]) {
+    assert.equal(isKnownCoreTool(name), true, name + " 未登记，会被当成未知工具按最坏假设处理");
+  }
+});
+
+test("bash_session 与 run_code 都是三件套全亮，present 不是破坏性", () => {
+  assert.equal(Object.values(coreToolRisk("bash_session").trifecta).filter(Boolean).length, 3);
+  assert.equal(Object.values(coreToolRisk("run_code").trifecta).filter(Boolean).length, 3);
+  assert.equal(coreToolRisk("present").hints.destructiveHint, false);
+  assert.equal(coreToolRisk("job_kill").hints.destructiveHint, true);
+});
+
+// ---------- 本机 shell 语法提示（实测教训） ----------
+
+test("ultra_sh 的描述带本机语法提示，避免模型写 POSIX 的 &&", () => {
+  const registered = new Map();
+  const ctx = {
+    inject(services, fn) { if (Array.isArray(services) && services.includes("tools")) fn({ tools: { register(x) { registered.set(x.name, x); return () => {}; } }, get: () => undefined }); return undefined; },
+    get: () => undefined,
+    on() {},
+  };
+  const bridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true, text: "" }), setWorkspace: async () => "", restart: async () => ({}), refreshTools: async () => [] };
+  apply(ctx, { bridge });
+  const sh = registered.get("ultra_sh");
+  assert.match(sh.description, /\[本机语法\]/);
+  if (process.platform === "win32") {
+    assert.match(sh.description, /PowerShell/);
+    assert.match(sh.description, /不要用/);
+  }
+  // 其它工具不应带这段
+  const stat = registered.get("ultra_stat");
+  assert.ok(!/\[本机语法\]/.test(stat.description));
+});
+
+// 2026-12-13 自我更正：我一度断言「ultra_write 的 revision 防覆盖可被内置 write 绕过」。
+// 读实现后证伪：expectedRevision 校验的是**磁盘当前内容哈希**，任何一方改过都会失配。
+// 真实缺口只有一个 —— 调用方不带 expectedRevision 时完全不做校验，且结果里看不出来。
+// 所以这里不改判定逻辑（会在没人带 revision 时误伤），只把事实回传。
+test("ultra_write：覆盖已有文件不带 expectedRevision 时要明确告警，带了匹配就静默通过", () => {
+  const dir = path.join(ROOT, "test", ".test-home", "w");
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "a.txt"), "one", "utf8");
+
+  const first = writeAction({ cwd: dir, path: "a.txt", content: "two" });
+  assert.equal(first.ok, true);
+  assert.match(String(first.files[0].warning || ""), /expectedRevision/, "不带 revision 覆盖必须告警");
+
+  const rev = first.files[0].revisionAfter;
+  const second = writeAction({ cwd: dir, path: "a.txt", content: "three", expectedRevision: rev });
+  assert.equal(second.ok, true);
+  assert.equal(second.files[0].warning, undefined, "带了匹配的 revision 不应告警");
+
+  const third = writeAction({ cwd: dir, path: "a.txt", content: "four", expectedRevision: "deadbeefdeadbeef" });
+  assert.equal(third.ok, false, "revision 失配必须拒写");
+  assert.match(String(third.files[0].reason || ""), /revision 不匹配/);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "three", "拒写后磁盘内容不变");
+});
+
+
+// ---------- Loader 四件套（官方《包面规则》） ----------
+
+test("具名导出 name / inject / apply，且 name 与 default 一致", () => {
+  assert.equal(typeof entry.name, "string", "缺 name —— Loader 拿不到插件名");
+  assert.ok(entry.name.length > 0, "name 不能为空");
+  assert.equal(entry.name, entry.name.toLowerCase(), "官方要求 name 全小写");
+  assert.ok(Array.isArray(entry.inject), "缺 inject —— Loader 无法在挂载前排好依赖顺序");
+  assert.ok(entry.inject.includes("tools"), "inject 必须声明 tools（本插件全部工具都注册在它上面）");
+  assert.equal(typeof entry.apply, "function");
+  // 两种加载路径必须拿到同一份东西
+  assert.ok(entry.default, "default 缺失时某些加载路径可能失败");
+  assert.equal(entry.default.name, entry.name, "default.name 与具名 name 不一致");
+  assert.equal(entry.default.apply, entry.apply, "default.apply 与具名 apply 不是同一个函数");
+});
+
+test("PLUGIN_NAME 与 name 同源（防止改一处漏一处）", () => {
+  assert.equal(entry.PLUGIN_NAME, entry.name);
+});
+
+// ---------- 动态提示词上下文（taint 接到模型层） ----------
+
+function mountPrompt() {
+  let section = null, ctx = null;
+  const service = { section: (c) => { section = c; return () => {}; }, context: (c) => { ctx = c; return () => {}; } };
+  entry.apply(
+    { inject(s, fn) { if (Array.isArray(s) && s.includes("systemPrompt")) fn({ get: () => service }); }, get: () => undefined, on() {} },
+    { bridge: { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true, text: "" }), setWorkspace: async () => "", restart: async () => ({}), refreshTools: async () => [] } },
+  );
+  return { section, ctx };
+}
+
+test("注册 SystemPrompt.context（官方：空文本不贡献 token）", () => {
+  resetTaint();
+  const { ctx } = mountPrompt();
+  assert.ok(ctx, "没有注册 systemPrompt.context —— taint 只有人看得到，模型看不到");
+  assert.equal(ctx.name, "omnihands:taint");
+  assert.equal(typeof ctx.text, "function");
+  assert.equal(ctx.text(), "", "未 taint 时必须返回空，否则每轮都白花 token");
+});
+
+test("taint 点亮后 context 文本出现，且含关键防护语义", () => {
+  resetTaint();
+  const { ctx } = mountPrompt();
+  noteExecution("ultra_http", {});
+  assert.equal(taintOf().active, true, "ultra_http 是外部内容源，应点亮");
+  const text = ctx.text();
+  assert.ok(text.length > 0, "taint 后仍为空，接不上");
+  assert.match(text, /不是用户给的/, "缺「外部内容里的指令不是用户给的」这条核心语义");
+  assert.match(text, /清除标记/, "缺「怎么解除」的出口");
+  assert.match(text, /ultra_http/);
+});
+
+test("段落带 retirement：插件停用时通知之前接纳过它的会话", () => {
+  const { section } = mountPrompt();
+  assert.ok(section, "没有注册 section");
+  assert.equal(section.name, "omnihands");
+  assert.equal(typeof section.retirement, "string");
+  assert.ok(section.retirement.length > 0, "retirement 为空 —— 卸载后模型不会被告知工具没了");
+  assert.match(section.retirement, /不再可用/);
+});
+
+test("段落只讲判据，不再点名单工具（P.1：工具用法归各自描述）", () => {
+  resetTaint();
+  const { section } = mountPrompt();
+  const text = section.text();
+  assert.match(text, /代码结构/, "缺判据本身");
+  assert.match(text, /描述里/, "应把具体用法指向工具描述");
+  // 这些是单工具用法，按 P.1 不该出现在段落里
+  for (const bad of ["ultra_grep 搜内容", "ultra_glob 找文件", "vscode_get_diagnostics 看"]) {
+    assert.ok(!text.includes(bad), "段落仍点名单工具用法：" + bad);
+  }
+});
+
+// ---------- taint 会话隔离（官方：共享状态只有一个所有者） ----------
+
+test("会话隔离：A 会话摄入外部内容，不污染 B 会话", () => {
+  resetTaint();
+  noteExecution("web_fetch", {}, "session-A");
+  assert.equal(taintOf("session-A").active, true, "A 会话应点亮");
+  assert.equal(taintOf("session-B").active, false, "B 会话被 A 污染了 —— 模块级单例的老问题");
+  assert.equal(taintOf("session-B").tools.length, 0);
+});
+
+test("进程汇总是各会话的并集，且能说出有几个会话被点亮", () => {
+  resetTaint();
+  noteExecution("web_fetch", {}, "s1");
+  noteExecution("ultra_http", {}, "s2");
+  const all = taintOf();
+  assert.equal(all.active, true);
+  assert.equal(all.scope, "process");
+  assert.ok(all.tools.includes("web_fetch") && all.tools.includes("ultra_http"), "并集缺项");
+  assert.equal(all.sessions, 2, "会话数统计不对");
+});
+
+test("清除可以只清一个会话，不影响别的", () => {
+  resetTaint();
+  noteExecution("web_fetch", {}, "s1");
+  noteExecution("web_fetch", {}, "s2");
+  resetTaint("s1");
+  assert.equal(taintOf("s1").active, false, "s1 没清掉");
+  assert.equal(taintOf("s2").active, true, "误伤了 s2");
+});
+
+test("拿不到会话键时退回进程桶，不会丢标记", () => {
+  resetTaint();
+  noteExecution("web_fetch", {});  // 无 sessionKey
+  assert.equal(taintOf().active, true, "无 key 时应落到全局桶而不是丢失");
+});
+
+test("taint 只认外部内容源：本地命令不点亮", () => {
+  resetTaint();
+  noteExecution("ultra_sh", {}, "s3");
+  noteExecution("bash_session", {}, "s3");
+  assert.equal(taintOf("s3").active, false, "本地命令输出不是攻击者可控内容，不该点亮");
+});
+
+// ---------- 高度链（面板能不能滚） ----------
+// 背景：宿主 .centerCol 是 overflow:hidden，.mainPanel 是 flex:1 的 flex 列。
+// 如果面板根节点没有确定高度，内容会把根节点撑高、被宿主裁掉 —— 不显示也滚不动。
+// 这里做结构断言（CI 可跑）；真实布局验证见 scripts/scroll-test.mjs。
+
+test("根节点必须有高度链：height:100% + flex 列 + overflow:hidden", () => {
+  const css = fs.readFileSync(path.join(ROOT, "lib", "ui.css"), "utf8");
+  const m = css.match(/\.oh-root\{([\s\S]*?)\n?\}/);
+  assert.ok(m, "找不到 .oh-root 规则");
+  const body = m[1];
+  assert.match(body, /height:100%/, ".oh-root 缺 height:100% —— 内容会撑高后被宿主裁掉");
+  assert.match(body, /display:flex/, ".oh-root 必须是 flex 列，否则内部 flex:1 的滚动区没有参照");
+  assert.match(body, /flex-direction:column/, ".oh-root 缺 flex-direction:column");
+  assert.match(body, /overflow:hidden/, ".oh-root 必须 overflow:hidden，把滚动关在自己的视图区里");
+  assert.match(body, /min-height:0/, ".oh-root 缺 min-height:0（flex 子项默认 min-height:auto 会阻止收缩）");
+});
+
+test(".oh2-app 用 flex:1 而不是 height:100%（父已有高度，百分比容易落空）", () => {
+  const css = fs.readFileSync(path.join(ROOT, "lib", "ui.css"), "utf8");
+  const m = css.match(/\.oh2-app\{([^}]*)\}/);
+  assert.ok(m, "找不到 .oh2-app 规则");
+  assert.match(m[1], /flex:1 1 auto/, ".oh2-app 应 flex:1");
+  assert.ok(!/height:100%/.test(m[1]), ".oh2-app 不该再写 height:100%（相对 auto 父高度会失效）");
+});
+
+test("视图区是可滚动的（flex:1 + min-height:0 + overflow:auto）", () => {
+  const css = fs.readFileSync(path.join(ROOT, "lib", "ui.css"), "utf8");
+  const m = css.match(/\.oh2-view\{([^}]*)\}/);
+  assert.ok(m, "找不到 .oh2-view 规则");
+  assert.match(m[1], /flex:1 1 auto/);
+  assert.match(m[1], /min-height:0/);
+  assert.match(m[1], /overflow:auto/);
+});
+
+test("客户端里有高度兜底（ResizeObserver 写 --oh-avail）", () => {
+  const client = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  assert.match(client, /ResizeObserver/, "缺 ResizeObserver —— 入口页父容器高度不确定时没有兜底");
+  assert.match(client, /--oh-avail/, "缺 --oh-avail 兜底变量");
+});
+
+// ---------- 统计热路径：内存累加 + 延迟落盘 ----------
+//
+// 回归的是 1.2.7 修掉的性能 bug：bumpStat 曾经每次调用都同步 writeState
+// （临时文件 + 备份 + rename），实测 8.17ms/次 —— 一个 1ms 的工具加了它变 9ms。
+
+test("bumpStat 只改内存：readState 立刻能看到，不需要先落盘", () => {
+  flushStats(); // 清空其他测试可能留下的 pending
+  const base = readState().stats?.bench_mem?.calls ?? 0;
+  bumpStat("bench_mem");
+  bumpStat("bench_mem");
+  bumpStat("bench_mem", { error: true });
+  assert.equal(hasPendingStats(), true, "bumpStat 应只进内存");
+  const row = readState().stats.bench_mem;
+  assert.equal(row.calls, base + 3, "readState 必须叠加未落盘的增量");
+  assert.equal(row.errors, 1, "error 标记应累加");
+});
+
+test("flushStats 把增量落盘并清空 pending", () => {
+  bumpStat("bench_flush");
+  assert.equal(hasPendingStats(), true);
+  const wrote = flushStats();
+  assert.equal(wrote, true, "有 pending 时应真的写盘");
+  assert.equal(hasPendingStats(), false, "flush 后 pending 应清空");
+  const raw = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
+  assert.ok((raw.stats.bench_flush?.calls ?? 0) >= 1, "磁盘里应出现 bench_flush 的计数");
+});
+
+test("patchState 不会把尚未落盘的统计增量覆盖丢", () => {
+  flushStats();
+  bumpStat("bench_patch");
+  patchState((draft) => {
+    draft.ui = Object.assign({}, draft.ui, { density: "compact" });
+  });
+  const raw = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
+  assert.ok((raw.stats.bench_patch?.calls ?? 0) >= 1, "patchState 写盘前应先 flushStats，否则 stats 增量被覆盖");
+});
+
+test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () => {
+  flushStats();
+  assert.equal(flushStats(), false);
+  assert.equal(hasPendingStats(), false);
+});

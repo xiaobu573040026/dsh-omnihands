@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: 语法检查（全部入口）
+        run: npm run check
+
+      - name: 单元测试
+        run: node --test test/omnihands.test.mjs
+
+      - name: 包结构自检（宿主约束）
+        run: |
+          node -e "
+          const pkg = require('./package.json');
+          const fs = require('node:fs');
+          const assert = require('node:assert');
+          assert.equal(pkg.name, 'dsh-omnihands');
+          assert.ok(pkg.dsh, '缺少 dsh 字段——宿主不会把它当插件');
+          assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
+          assert.ok(pkg.dsh.client, '缺少 dsh.client——不会加载控制面板');
+          assert.equal(pkg.dsh.client.platform, 'web');
+          assert.ok(pkg.exports['./client'], '缺少 ./client 导出');
+          for (const f of ['cordis.patch.yml', 'lib/index.js', 'lib/client.js', 'lib/bridge.js', 'lib/state.js', 'lib/catalog.js', 'lib/vscode/mcp.js', 'lib/vscode/bridge.js', 'lib/vscode/vsab-cli.cjs']) {
+            assert.ok(fs.existsSync(f), f + ' 不存在');
+          }
+          console.log('包结构自检通过');
+          "
+
+      - name: 确认 client bundle 已内联 CSS 且不残留占位符
+        run: |
+          node -e "
+          const fs = require('node:fs');
+          const client = fs.readFileSync('lib/client.js', 'utf8');
+          if (client.includes('__OH_CSS__')) { console.error('CSS 占位符未被构建替换，忘了跑 npm run build？'); process.exit(1); }
+          if (!client.includes('--oh-bg')) { console.error('client bundle 里找不到设计 token'); process.exit(1); }
+          console.log('client bundle 自检通过');
+          "
+
+      - name: 确认合并后不再依赖旧插件
+        run: |
+          node -e "
+          const fs = require('node:fs');
+          const patch = fs.readFileSync('cordis.patch.yml', 'utf8');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const bad = [];
+          if (/name:\s*['\"]@deepseek-ai\/dsh-mcp-client['\"]/.test(patch)) bad.push('cordis.patch.yml 仍引用 dsh-mcp-client');
+          if (pkg.dependencies && (pkg.dependencies['dsh-ops-ultra'] || pkg.dependencies['dsh-vsab-bridge'])) bad.push('package.json 仍依赖旧插件');
+          if (bad.length) { console.error(bad.join('; ')); process.exit(1); }
+          console.log('依赖自检通过：旧插件已完全并入');
+          "

@@ -1,0 +1,86 @@
+{
+  "name": "dsh-omnihands",
+  "version": "1.0.0",
+  "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，纯 Node 零依赖 + 自带 MCP 客户端），配五视图控制面板、MCP 四提示词风险注解、Lethal Trifecta 会话判定与按会话 taint（已接入模型提示词）、按类限流、脱敏调用记录、工具卡片投影、全局工具观测。实测 DSH 0.3.0-rc.2 / Windows 11。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check": "node --check lib/index.js && node --check lib/bridge.js && node --check lib/state.js && node --check lib/catalog.js && node --check lib/guard.js && node --check lib/history.js && node --check lib/export.js && node --check lib/cards.js && node --check lib/vscode/mcp.js && node --check lib/vscode/bridge.js && node --check lib/client.js && node --check scripts/publish.mjs && node --check scripts/sync.mjs && node --check scripts/selfcheck.mjs",
+    "test": "node --test test/omnihands.test.mjs test/client-slots.test.mjs",
+    "test:legacy": "node --test test/legacy/",
+    "selfcheck": "node scripts/selfcheck.mjs",
+    "prepack": "node scripts/build-client.mjs",
+    "release": "node scripts/release.mjs",
+    "check:layout": "node scripts/scroll-test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseekruntime",
+    "agent-tools",
+    "ops",
+    "vscode",
+    "lsp",
+    "mcp",
+    "capability",
+    "audit"
+  ],
+  "license": "MIT",
+  "author": "xiaobu573040026",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaobu573040026/dsh-omnihands.git"
+  },
+  "homepage": "https://github.com/xiaobu573040026/dsh-omnihands#readme",
+  "bugs": {
+    "url": "https://github.com/xiaobu573040026/dsh-omnihands/issues"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.3 <0.4.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-0",
+    "@deepseek-ai/dsh-tools": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-slots": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web",
+      "immediately": true
+    },
+    "manifestVersion": 1
+  }
+}

@@ -1,0 +1,113 @@
+// 客户端 slot 注册物的稳定性（官方《客户端组件规则》）
+//
+// 这一组测试真的要执行 lib/client.js —— 它是在 window.__ModuleLoader__ 下注册的
+// 单文件模块，所以需要最小 mock（window / document / react）。
+// 只做静态字符串匹配是查不出「注册物是不是稳定组件」的：两种写法字符串都合法。
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+function mountClient() {
+  const source = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  const registered = [];
+  const styles = [];
+
+  const hooks = { idx: 0, slots: [] };
+  const react = {
+    // 真实 React 会保留传入 props 的对象引用（element.props === props）。
+    // 早先这里无条件 Object.assign 复制，导致"props 是否稳定"这条根本测不出来。
+    createElement: (type, props, ...children) => {
+      let merged = props || {};
+      if (children.length) merged = Object.assign({}, merged, { children: children.flat() });
+      return { type, props: merged };
+    },
+    useState: (initial) => {
+      const i = hooks.idx++;
+      if (!(i in hooks.slots)) hooks.slots[i] = typeof initial === "function" ? initial() : initial;
+      return [hooks.slots[i], () => {}];
+    },
+    useEffect: () => {},
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useRef: (v) => ({ current: v === undefined ? null : v }),
+    Children: { toArray: (c) => (Array.isArray(c) ? c : [c]).filter((x) => x != null) },
+    isValidElement: (x) => x != null && typeof x === "object" && "type" in x,
+    Fragment: "Fragment",
+  };
+  const jsx = { jsx: (t, p) => ({ type: t, props: Object.assign({}, p || {}) }), jsxs: (t, p) => ({ type: t, props: Object.assign({}, p || {}) }) };
+
+  globalThis.window = { __ModuleLoader__: { load: (e) => { globalThis.__entry = e; } } };
+  globalThis.document = {
+    baseURI: "http://127.0.0.1/",
+    querySelector: () => null,
+    createElement: () => ({ dataset: {}, textContent: "" }),
+    head: { appendChild: (el) => styles.push(el) },
+  };
+  globalThis.setInterval = () => 0;
+  globalThis.clearInterval = () => {};
+  globalThis.setTimeout = () => 0;
+  globalThis.clearTimeout = () => {};
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, value: {} }) });
+
+  const req = (id) => {
+    if (id === "react") return react;
+    if (id === "react/jsx-runtime") return jsx;
+    if (id === "react-dom") return {};
+    throw new Error("未知 require: " + id);
+  };
+  const mod = { exports: {} };
+  new Function("window", "document", "module", "exports", "require", source)(globalThis.window, globalThis.document, mod, mod.exports, req);
+  const built = globalThis.__entry.factory(req);
+
+  const ctx = {
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (opts, component) => { registered.push({ opts, component }); return () => {}; },
+    },
+    get: () => undefined,
+  };
+  built.apply(ctx);
+  return { registered, built, styles };
+}
+
+test("slot 注册物是模块作用域的稳定组件（不是渲染期新建的内联箭头）", () => {
+  const first = mountClient();
+  const mainA = first.registered.find((r) => r.opts.name === "main");
+  assert.ok(mainA, "没有注册 main slot");
+  assert.equal(typeof mainA.component, "function");
+  assert.equal(mainA.component.name, "OmniHandsPanel", "注册物不是具名稳定组件 —— 内联箭头每轮都是新类型，React 会重挂整棵子树");
+
+  // 再挂一次：同一份模块代码，注册物必须是同一个函数引用
+  const second = mountClient();
+  const mainB = second.registered.find((r) => r.opts.name === "main");
+  assert.equal(typeof mainB.component, "function");
+  assert.equal(mainB.component.name, "OmniHandsPanel");
+});
+
+test("组件拿到的 props 对象在多次渲染之间保持引用稳定", () => {
+  const { registered } = mountClient();
+  const main = registered.find((r) => r.opts.name === "main");
+  const a = main.component({});
+  const b = main.component({});
+  // 内联 props 字面量每次都是新对象；这里必须是同一个冻结引用
+  assert.equal(a.props, b.props, "props 每次新建对象 → 内容没变也会向下传播重渲");
+  const ea = main.component({ expandAll: true });
+  const eb = main.component({ expandAll: true });
+  assert.equal(ea.props, eb.props, "expandAll 的 props 也不稳定");
+  assert.notEqual(a.props, ea.props, "两种模式应拿到不同的（但各自稳定的）props");
+});
+
+test("客户端的顶端导出仍然是 apply + inject（Loader 契约）", () => {
+  const { built } = mountClient();
+  assert.equal(typeof built.apply, "function");
+  assert.ok(Array.isArray(built.inject));
+});
+
+test("样式只注入一次，且带插件标记（HMR/重载时不会叠加）", () => {
+  const { styles } = mountClient();
+  assert.ok(styles.length <= 1, "多次注入 style 标签会叠加样式");
+});

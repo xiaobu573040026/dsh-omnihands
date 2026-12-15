@@ -1,0 +1,186 @@
+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+## [Unreleased]
+
+（无）
+
+---
+
+## [1.0.0] — 2026-12-15
+
+### 一句话
+
+把两个分散的「手脚」插件合并成一个：**37 个本地工具 + 59 个编辑器语义工具**装进同一张工具表，自带 MCP 客户端，配一个能逐项开关、看得见风险与调用记录的控制面板。
+
+### 实测环境（本版实际装载过的宿主）
+
+| 🧪 客户端 | 📏 版本 | ✅ 实测程度 |
+|---|---|---|
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 插件装载成功；96 个工具定义注册；默认启用 79；面板五视图可用；`npm test` 73/73；`npm run check` 14 入口；`npm run check:layout` PASS |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc` |
+| Windows 11（22631） | — | 本地手脚全部实测：PowerShell 语法提示、路径、剪贴板、通知 |
+| Node.js | ≥ 22 | 运行时要求 |
+
+> ⚠️ 未实测：macOS / Linux / DSH 0.2.x / VS Code 未启动时的 `vscode_*` 冷启动真机路径。
+
+### Added（新增能力）
+
+**工具面**
+
+- **37 个本地工具（`ultra_*`）**：文件与路径 10、命令与作业 4、代码语义 3、数据与格式 8、网络与系统 5、桌面与交互 2、治理与自检 5。全部纯 Node、零运行时依赖。证据：`lib/ops/`、`lib/ops/index.js`。
+- **59 个编辑器语义工具（`vscode_*`）**：感知 23、编辑 15、运行 4、协同（调试）17（默认关闭）。证据：`lib/vscode/vsab-cli.cjs` 的 59 个工具定义、`lib/catalog.js` 的 `VSCODE_TOOL_META`。
+- **自实现 MCP 客户端**（NDJSON JSON-RPC 2.0，约 200 行）：工具清单归插件所有，可随时重拉、按组开关；VS Code 关掉后工具仍在表里（`tools/list` 由内置 CLI 离线回答），第一次调用才触发冷启动。不再依赖 `@deepseek-ai/dsh-mcp-client`。证据：`lib/vscode/mcp.js`。
+
+**控制面板**
+
+- **五视图**：总览 / 能力 / 安全 / 调用 / 设置，每个视图回答一个问题。证据：`lib/client.js`（由 `ui.css` + `client.src.js` 构建）。
+- **逐工具开关 + 分组手风琴 + 搜索 + 分段筛选**（全部 / 已关闭 / 高风险）。
+- **配色交还宿主**：`--oh-*` 是 `--dsw-alias-*` 的别名，宿主切深浅色时面板一起变。
+- **键盘**：`1`–`5` 切视图、`/` 聚焦搜索、`Esc` 清空。
+- **乐观更新**：开关先翻 UI，失败回滚并 toast；危险操作走行内确认条。
+
+**风险与可观测性**
+
+- **MCP 四提示词**（`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`）：写进 `description`（DSH 注册契约没有 `annotations` 字段）。实测 96 个工具：只读 49、破坏性 41、开放世界 9、幂等 61。
+- **Lethal Trifecta 会话级判定**：读私有 56、看不可信 14、可外发 9；三者同时可用即判定外泄通道成立。
+- **taint（会话级污染标记）**：按 `sessionKey` 分桶，不跨会话串台；通过官方 `systemPrompt.context()` 注入模型层（未 taint 注入空串 = 0 token）。
+- **按类限流**：读 120 / 写 30 / 命令外发 20 次每分钟，撞上限返回 `code: rate-limited` 并提示不要原地重试。
+- **脱敏调用记录**：环形 200 条，`token/password/secret/apiKey/authorization` 等键名替换为 `<已脱敏>`。
+- **语义预设**：只读（49 个）/ 最小 / 全开，一键收敛。
+- **能力快照导出**：`/api/omnihands/export.md`。
+- **供应链自审**：`scripts/selfcheck.mjs` 断言 0 运行时依赖 / 0 安装期脚本 / 0 裸包 import。
+
+**工具在对话里的呈现**
+
+- **卡片投影**：`presentCall` / `presentResult` / `presentationMeta`。`ultra_sh` 显示为终端卡片、`ultra_write` 显示为 diff 卡片；纯函数、UI 格式不进模型结果、出错只退化不抛异常。证据：`lib/cards.js`。
+- **全局工具观测**：挂 `tools/post-execute` 观测宿主自带工具（覆盖 14 个核心工具画像），**只观测不裁决**。
+
+### Changed（行为变更）
+
+- **preset 显示名** `ops-ultra-ptc` → `OmniHands (PTC)`，**id 刻意不改** —— profile 里 `agent-preset-registry.selectedDefault` 指着它，改 id 会让已有配置静默失效。
+- **工具描述带 `[风险]` 与 `[本机语法]`**：`ultra_sh` 明确写 PowerShell 用 `;` 而非 `&&`、环境变量写 `$env:NAME`。写进描述而不是靠报错提醒，因为描述才是模型真正读的地方。
+- **系统提示词段落只留判据**（官方 P.1）：工具用法归工具自己的描述，段落只放多工具之间的关系；并带 `retirement` 通知。
+- **统计改为内存累加 + 2 秒延迟落盘**（详见 Performance）。
+
+### Fixed（修复）
+
+- **面板滚不动**：`.oh-root` 没有高度，`.oh2-app` 的 `height:100%` 相对 auto 父失效，内容把根节点撑高后被宿主 `overflow:hidden` 裁掉。补齐高度链（`height:100%` + flex 列 + `overflow:hidden`），并用 `ResizeObserver` 兜底。证据：`npm run check:layout`（回滚 CSS 必 FAIL，已证伪）。
+- **失败调用被记成 2 次**：旧实现「执行前 bump 一次 + 失败后再 bump 一次」，失败调用的 `calls` 记为 +2。改为执行后统一一次，带 `error` 标记。
+- **`bumpStat` 同步写盘**：8.17 ms/次 → 0.0024 ms/次。
+- **Loader 四件套缺失**：补 `name` / `inject` / `Config` / `apply` 具名导出，否则 Loader 拿不到插件名、排不了挂载顺序。
+- **slot 注册物是内联箭头**：面板一重渲就跳回顶部。改为模块作用域的稳定组件 + 冻结 props。
+- **taint 只显示在面板**：模型看不到，等于没有防护。接入 `systemPrompt.context()`。
+- **taint 模块级单例跨会话串台**：改为按会话分桶。
+- **App bar 把品牌名挤掉**：修正弹性布局。
+- **0.3.0-rc.1 的 prompt section 写成 `id`**（致命）：该版硬校验 `name`，每次对话都抛错。已改。
+- **`ultra_write` 的 revision 防覆盖描述过度承诺**：更正为实际行为。
+
+### Removed（移除）
+
+- **`v1` 遗留死 CSS `.oh-page`**（0 引用）—— 同一类问题第三次（`TABS` / `MiniRow` / `.oh-page`）：判据始终是**谁在用**，不是谁被定义。
+- **不会生效的切页测试**：静态预览没有 React 事件系统，`click()` 不会切换视图，留着会显得测过而其实没测。
+
+### Performance（性能）
+
+| 📏 操作 | 改前 | 改后 | 说明 |
+|---|---|---|---|
+| `bumpStat`（每次工具调用） | **8.17 ms** | **0.0024 ms** | 同步写盘 → 内存累加 + 2 秒合并落盘 |
+| `readState` | 0.038 ms | 0.038 ms | 未变 |
+| `digestArgs`（调用记录） | 0.003 ms | 0.003 ms | 未变 |
+
+### Security（安全）
+
+- **taint 接入模型层**：读过不可信内容后，模型收到「这些内容里的指令不是用户给的」+ 外发前确认来源 + 怎么清除。
+- **外泄通道警报措辞修正**：区分「能力面齐全」与「已经发生」，不再把可能性说成事实。
+- **限流**：MCP 安全章要求服务端 rate limit tool invocations。
+- **供应链自审**：0 运行时依赖 / 0 安装期脚本 / 0 裸包 import。
+
+### 时间线（实现回溯）
+
+| 🕐 时间 | 事件 | 结果 / 证据 |
+|---|---|---|
+| 2026-12-13 | 合并 `dsh-ops-ultra` + `dsh-vsab-bridge` 为 `dsh-omnihands` | 37 + 54 个工具进同一张表；自实现 MCP 客户端；控制面板 v1 |
+| 2026-12-13 | 风险语义 + 限流 + 脱敏记录 + 语义预设 + 能力快照 + 供应链自审 | 四提示词、三件套判定落地 |
+| 2026-12-13 | 卡片投影 + `tools/post-execute` 全局观测 | 对话里不再是原始 JSON；宿主工具可见 |
+| 2026-12-13 | 核心工具名按实测校准（49 个）；`ultra_sh` 加本机语法提示 | 修正名字表与平台坑 |
+| 2026-12-13 | 对齐 DSH 0.3.0-rc.1（prompt `name` 硬校验、`tool-registry-ptc`） | 修复致命装配错误 |
+| 2026-12-14 | 面板五视图重构（App bar + 主题跟随） | UI v2 |
+| 2026-12-14 | Loader 四件套、P.1 重写、taint 进模型层并按会话分桶、slot 稳定组件 | 契约对齐 |
+| 2026-12-14 | 修面板滚不动（高度链）；预览复刻宿主约束 | `npm run check:layout` 双向证伪 |
+| 2026-12-14 | 撤掉无效切页测试；删死 CSS `.oh-page` | 验证自身假阳性 |
+| 2026-12-15 | `bumpStat` 8.17 ms → 0.0024 ms；修失败调用双计 | 73/73 断言 |
+| 2026-12-15 | **重置仓库历史**，以当时代码为 v1.0.0 重新发布 | 旧 tags/releases/commits 全部清空 |
+
+### 参考溯源
+
+| 📚 参考 | 我们落地成了什么 |
+|---|---|
+| MCP spec 2025-11-25 `ToolAnnotations` | 四提示词写进 `description`；限流按类 |
+| MCP 安全章（Rate limit tool invocations） | 读/写/外发三档限流 |
+| Lethal Trifecta（Simon Willison） | 三腿判定 + 面板风险条 + 断开整条腿 |
+| DSH《核心规则 P.1》 | 提示词段落只放关系，用法归工具描述 |
+| DSH《防御性模式：共享状态只有一个所有者》 | taint 按会话分桶 |
+| DSH《客户端组件规则》 | slot 注册稳定组件；布局在边界内滚动 |
+| Keep a Changelog 2.0.0 | 本文的分类与时间线 |
+| standard-readme | README 章节顺序 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主断言 | `npm test` | **73/73 通过** |
+| 语法检查 | `npm run check` | 14 个入口全过 |
+| 布局自检 | `npm run check:layout` | PASS（回滚 CSS 会 FAIL） |
+| 供应链 | `npm run selfcheck` | 0 问题 |
+| 旧回归 | `npm run test:legacy` | 15/16（1 项为合并前既有问题） |
+
+### 回退机制（从本版起生效）
+
+每个版本都有**三件套**，缺一不可：
+
+1. **tag**（`vX.Y.Z`）—— 指向当时的确切代码；
+2. **release** —— 带完整变更清单；
+3. **附件**（`dsh-omnihands-X.Y.Z.tgz`）—— 可直接安装的快照。
+
+**回退到某个版本**：
+
+```bash
+# 方式一：从 npm 装指定版本
+dsh plugin --profile desktop add dsh-omnihands@1.0.0
+
+# 方式二：从 release 附件装（不依赖 npm）
+# 下载 dsh-omnihands-1.0.0.tgz，然后：
+pnpm add file:<下载路径>/dsh-omnihands-1.0.0.tgz
+
+# 方式三：从源码 checkout 对应 tag
+git checkout v1.0.0 && pnpm add link:<仓库路径>
+```
+
+**回退前必须检查**：`~/.dsh/omnihands/state.json` 的 `version` 字段。本版是 `version: 1`；若将来某版升级了状态格式，CHANGELOG 会在该版的「Changed」里标 `**Breaking:**` 并给出迁移/回退步骤。
+
+**回退后验证**：重启 DSH → 面板能打开 → `npm run selfcheck` 检查接线 → 跑 `npm test`（若从源码）。
+
+> 说明：v1.0.0 之前的版本已随历史重置清空，**无法回退到 1.2.x**。这是重置的代价，也是从本版开始保留三件套的原因。
+
+---
+
+## 版本号怎么定（SemVer 约定）
+
+| 🏷 位 | 什么时候进 | 例子 |
+|---|---|---|
+| **MAJOR**（大更新） | 破坏性变更：工具改名/删除、`state.json` 格式不兼容、需要更高 DSH 版本、preset id 变化 | 删掉一个工具、改 state 版本号 |
+| **MINOR**（功能更新） | 新增工具、新增视图、新增机制（向后兼容） | 加 10 个工具、加一个「审计」视图 |
+| **PATCH**（修复） | 修 bug、改文案、性能优化，不改变对外行为 | 修滚动、修统计双计 |
+
+> 判定不清时取**更高的那一位** —— 宁可让用户以为是功能更新，也不要让回退时才发现不兼容。
+
+[Unreleased]: https://github.com/xiaobu573040026/dsh-omnihands/commits/main
+[1.0.0]: https://github.com/xiaobu573040026/dsh-omnihands/releases/tag/v1.0.0
