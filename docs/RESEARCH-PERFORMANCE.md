@@ -481,3 +481,22 @@ function apply(ctx) {
 **证伪**：把 `T` 改成恒等（等价于没接 i18n）→ 3 条测试挂（第 4 条「无 locale 服务退回中文」按预期仍过）。
 
 **未验证**：真宿主里在 Settings → Language 切换 —— 需要重启 DSH 后实测。`ctx.locale` API 的形状是二手证据（社区插件源码），未在本机 0.3.0-rc.2 上跑过。
+
+## 二十二、语法门禁：14 → 82 个文件（1.14.1）
+
+**缺口**：`npm run check` 是一串 `&&` 串起来的 **14 个文件**（lib 顶层 11 + scripts 3）。
+`lib/ops/**` 的 31 个文件与大多数 `scripts/*.mjs` 从来没被语法检查过 —— 81 个源文件里 **67 个不在门禁里**。
+（我自己这轮写 bench-cdp.mjs 时踩过 String.raw 反引号语法错，check 完全没抓到。）
+
+**修**：`scripts/check-syntax.mjs` —— 递归 `lib/**/*.js` + `scripts/**/*.mjs` + `test/**/*.mjs`，
+每个 `node --check`，并发 8；任一失败 exit 1；`npm run check` 指向它（另留 `check:syntax` 别名）。
+
+| 📏 | 值 |
+|---|---|
+| 文件数 | 14 → **82** |
+| 串行 spawnSync 耗时 | 11.8 s |
+| **并发 8 耗时** | **3.8 s（3.1×）** |
+| 结果 | 82/82 全部通过 |
+
+**证伪**：给 `lib/ops/core/audit.js` 注入 `this is a syntax error (((` → 旧 check 覆盖的 3 个代表文件 **exit 0**（照常通过），
+新 check **exit 1**（抓到）；恢复后回 exit 0。

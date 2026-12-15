@@ -14,6 +14,32 @@
 
 ---
 
+## [1.14.1] — 2026-12-16
+
+### 一句话
+
+`npm run check` 的语法门禁从 **14 个文件**扩到 **82 个**（`lib/**/*.js` + `scripts/**/*.mjs` + `test/**/*.mjs`），并发 8 → 串行 11.8s 变 3.8s。
+
+### 缺口
+
+旧 check 是一串 `&&` 串的 14 个文件：`lib/ops/**` 31 个 + 多数 scripts 从来没被语法检查（81 文件里 67 个不在门禁里）。
+
+### Added
+
+- `scripts/check-syntax.mjs`：递归扫描、并发 8 的 `node --check`，失败 exit 1，`--quiet` 关摘要。
+- `package.json`：`check` → `node scripts/check-syntax.mjs`；另加 `check:syntax` 别名。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| 新 check | **82 个文件全部通过**（3.8s） |
+| 证伪（给 lib/ops/core/audit.js 注入语法错） | 旧 check exit 0 / 新 check exit 1 ✓ |
+| `npm test` | 104/104 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.0`。
 ## [1.14.0] — 2026-12-16
 
 ### 一句话
