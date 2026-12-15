@@ -14,6 +14,37 @@
 
 ---
 
+## [1.9.3] — 2026-12-16
+
+### 一句话
+
+taint 的 systemPrompt 注入读了共享的 `state.activeSessionKey` —— 并发会话下 A 的提示词可能读到 B 的 taint。改为从官方的 `AssembleContext.session` 取会话键。
+
+### 问题
+
+`lib/index.js` 的 `service.context({ text: () => taintOf(state.activeSessionKey) })` 读的是**最近一次工具调用**的会话键。两个会话并发时它被交替覆盖：
+
+- 会话 A 的 systemPrompt 装配时 `activeSessionKey` 可能是 B → **A 看不到自己的 taint（漏报）**
+- 或反之 → A 看到 B 的 taint（误报）
+
+### 改
+
+- 官方 `PromptContext.text` 回调实际收到 `AssembleContext`（带 `session?: Session`）。现在 `text: (assembleContext) =>` 从 `assembleContext.session` 取 id。
+- 新增 `sessionIdOf(session)`，`sessionKeyOf(exec)` 复用同一取法（口径一致）。
+- 拿不到 session 时才退回 `state.activeSessionKey`（旧宿主 / 测试 / 无 session 的装配）。
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试（A tainted → 装配 A 非空、装配 B 为空） | **通过** |
+| 临时改回旧逻辑 `const sk = state.activeSessionKey` | **98/99 —— 恰好该测试失败** |
+| 恢复后 `npm test` | **99/99** |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.2`。
 ## [1.9.2] — 2026-12-16
 
 ### 一句话

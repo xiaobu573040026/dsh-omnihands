@@ -1047,3 +1047,18 @@ test("lock: acquire 会顺带清理过期锁文件", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---------- taint context 的会话分桶（2026-12-16） ----------
+// AssembleContext.session 是本次装配的会话。之前 context.text 读共享的
+// state.activeSessionKey（最近一次工具调用）—— 并发会话会互相覆盖：
+// A 的 systemPrompt 可能读到 B 的 taint（漏报/误报）。
+test("taint context 按装配 session 分桶（不再读共享 activeSessionKey）", () => {
+  resetTaint();
+  const { ctx } = mountPrompt();
+  noteExecution("ultra_http", {}, "session-A");
+  const withA = ctx.text({ session: { id: "session-A" } });
+  const withB = ctx.text({ session: { id: "session-B" } });
+  assert.ok(withA.length > 0, "A 已 taint，装配 A 的会话应看到标记");
+  assert.equal(withB, "", "B 未 taint，不能因为 A 被 taint 就看到标记");
+  resetTaint();
+});

@@ -306,3 +306,23 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 | 正常 `node scripts/preflight.mjs` | 3 个脚本全通过，exit 0 |
 | 临时加 `test:__gatefail`（exit 1） | 门禁失败，exit 2 |
 | 端到端：`test` 改成必败 → 跑 `release.mjs` | **exit 2**，未创建 tag |
+
+## 十四、并发下的会话分桶（1.9.3）
+
+### 问题
+
+`service.context({ text: () => taintOf(state.activeSessionKey) })` 读的是**最近一次工具调用**的会话键 —— 共享可变状态。
+两个会话并发时被交替覆盖：A 的 systemPrompt 装配时 `activeSessionKey` 可能是 B → A 看不到自己的 taint（漏报），或看到 B 的（误报）。
+
+### 修法
+
+官方 `PromptContext.text` 回调收到 `AssembleContext`（带 `session?: Session`）。现在从 `assembleContext.session` 取 id；
+拿不到才退回 `state.activeSessionKey`（旧宿主 / 测试）。新增 `sessionIdOf()`，`sessionKeyOf(exec)` 复用同一取法。
+
+### 证伪
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试：A tainted → 装配 A 非空、装配 B 为空 | 通过 |
+| 临时改回旧逻辑 | **98/99，恰好该测试失败** |
+| 恢复后 | 99/99 |
