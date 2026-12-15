@@ -54,7 +54,7 @@ function makeTar(entries) {
   return Buffer.concat(bufs);
 }
 
-test("exec: clip(0) 返回空串而不是尾段", () => {
+test("exec: clip(0) 返回空串而不是尾段", async () => {
   assert.equal(clip("abcdef", 0), "");
   const c = clip("abcdef", 4);
   assert.ok(c.includes("省略"), c);
@@ -73,12 +73,12 @@ test("exec: 成对百分号 + 空白时明确拒绝，而不是静默撕成多�
   assert.ok(String(r.reason || r.error || "").includes("百分号"), JSON.stringify(r).slice(0, 400));
 });
 
-test("regex: 非 UTF-8(GBK) 文件被跳过且原始字节不变", () => {
+test("regex: 非 UTF-8(GBK) 文件被跳过且原始字节不变", async () => {
   const dir = setup();
   const f = path.join(dir, "gbk.txt");
   const gbk = Buffer.from([0xd6, 0xd0, 0xce, 0xc4, 0x0a, 0x54, 0x4f, 0x44, 0x4f, 0x0a]);
   fs.writeFileSync(f, gbk);
-  const r = regexAction({ path: dir, pattern: "TODO", replacement: "DONE", confirm: true });
+  const r = await regexAction({ path: dir, pattern: "TODO", replacement: "DONE", confirm: true });
   assert.equal(r.ok, true, JSON.stringify(r).slice(0, 500));
   assert.equal(r.wrote.length, 0);
   assert.equal(r.skippedCount, 1);
@@ -121,7 +121,7 @@ test("json: pointerSet 拒绝 __proto__ 且不污染原型链", async () => {
   assert.equal({}.polluted, undefined);
 });
 
-test("db: schema 表名走参数绑定，注入串不执行 SQL", () => {
+test("db: schema 表名走参数绑定，注入串不执行 SQL", async () => {
   const dir = setup();
   const db = path.join(dir, "s.db");
   return dbAction({ action: "exec", db, sql: "CREATE TABLE t(id INTEGER)", confirm: true }).then(async (c) => {
@@ -156,7 +156,7 @@ test("db: 多语句失败整体回滚，不留半截写入", async () => {
   assert.ok(!t.tables.some((x) => x.name === "t3"), "回滚失败：" + JSON.stringify(t.tables));
 });
 
-test("db: isInside 只把 .. 与 ../ 前缀判为越界", () => {
+test("db: isInside 只把 .. 与 ../ 前缀判为越界", async () => {
   assert.equal(isInside(path.join(BASE, "..foo"), BASE), true);
   assert.equal(isInside(path.join(BASE, "..", "x"), BASE), false);
 });
@@ -190,7 +190,7 @@ test("net: 端口越界返回结构化失败", async () => {
   assert.ok(String(r.reason).includes("1-65535"), r.reason);
 });
 
-test("lock: 同一目标从不同 cwd 抢锁互斥", () => {
+test("lock: 同一目标从不同 cwd 抢锁互斥", async () => {
   const dirA = setup();
   const dirB = setup();
   const target = path.join(dirA, "shared.txt");
@@ -218,7 +218,7 @@ test("index: safeTool 把抛错与 undefined 都转成无损 JSON", async () => 
   assert.deepEqual(await ok.execute({}), { ok: true, n: 1 });
 });
 
-test("index: 37 个工具都有 render 且参数声明指向真实字段", () => {
+test("index: 37 个工具都有 render 且参数声明指向真实字段", async () => {
   assert.equal(TOOLS.length, 37);
   for (const t of TOOLS) {
     assert.equal(typeof t.output.schema, "object", t.name);

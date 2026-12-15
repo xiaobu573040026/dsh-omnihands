@@ -116,12 +116,12 @@ test("regex: 非法模式失败；危险模式带 risk，安全模式不带", as
   // 已经不存在的 action:"search" 接口。这里改成真实入口：在临时目录上跑预览。
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "a.txt"), "aaa a1\n");
-  const bad = regexAction({ pattern: "([a-z", path: dir, confirm: false });
+  const bad = await regexAction({ pattern: "([a-z", path: dir, confirm: false });
   assert.equal(bad.ok, false);
-  const risky = regexAction({ pattern: "(a+)+$", path: dir, confirm: false });
+  const risky = await regexAction({ pattern: "(a+)+$", path: dir, confirm: false });
   assert.ok(risky.ok, JSON.stringify(risky).slice(0, 200));
   assert.ok(risky.risk, "灾难性回溯模式应标 risk");
-  const safe = regexAction({ pattern: "\\d+", path: dir, confirm: false });
+  const safe = await regexAction({ pattern: "\\d+", path: dir, confirm: false });
   assert.equal(safe.ok, true);
   assert.ok(!safe.risk, "安全模式不该带 risk");
 });

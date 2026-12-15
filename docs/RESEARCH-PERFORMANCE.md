@@ -171,3 +171,18 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 `globAction` / `grepAction` / `replaceAction` 变 async 后，`test/density.test.mjs`、`test/legacy/params.test.mjs` 里的同步调用都要 `await`；`test:legacy` 的 `node --test test/legacy/` 在 Node 24 下把目录当入口模块（MODULE_NOT_FOUND），改为 glob。
 
 **断言**：主集 93/93 + legacy 154/154。
+
+### 7.4 第二套实现清理（1.4.0）
+
+`regex.js` 曾自己复制了一份 `collectFiles`：大小写不敏感、保留 `.github`、深度 24、glob 只支持 `* ? **`。
+同一目录下 grep 与 regex 会给出**不同的文件集合** —— 不是性能问题，是一致性问题。
+
+已统一到 `core/scan.js` 的 `collectFilesAsync`。验证（同目录同 pattern）：
+
+| 📏 | grep | regex |
+|---|---|---|
+| filesScanned | 2 | 2 |
+| 命中文件 | src/a.ts, src/UPPER.TS | 相同 |
+| `.github` 被扫 | 否 | 否 |
+
+另：`release.mjs` 的附件上传加了 5 次重试（只重试网络错误与 5xx），失败非零退出。起因是 1.3.0 发布时 `uploads.github.com` 解析到 fake-ip 连续两次超时。

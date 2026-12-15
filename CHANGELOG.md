@@ -14,6 +14,51 @@
 
 ---
 
+## [1.4.0] — 2026-12-15
+
+### 一句话
+
+两类「第二套实现」被清掉：`regex.js` 曾自己复制了一份扫描遍历，与 grep/glob/replace 对「哪些文件算命中」给出过不同答案；`release.mjs` 的附件上传没有重试，1.3.0 发布时连续两次 ETIMEDOUT 只好手工重传。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 93/93 · legacy 154/154 · check 14 入口 |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`release.mjs` 附件上传重试**：最多 5 次、退避 2s×n、**只对网络错误（status 0）与 5xx 重试**（4xx 是确定性失败，立刻退出）、最终失败 `process.exit(5)` —— 不会再把「上传失败」打印成「完成」。
+
+### Changed
+
+- **`regex.js` 统一到 `core/scan.js`**：删掉它自己的 `collectFiles` + `globMatcher`（第二套实现），改用 `collectFilesAsync`。`regexAction` 变 async。
+- **`SKIP_DIRS` 并入 `.ops-ultra` / `.svn` / `.hg`**（来自 regex 旧表的安全项）；旧表里的 `vendor` / `bin` / `env` 没有并进去 —— 免得误伤 grep 的扫描范围。
+
+### 行为变化（有意，MINOR）
+
+ultra_regex 的扫描规则现在与 grep/glob/replace **完全同一套**：
+
+| 维度 | 旧 regex（自定义） | 现在（scan.js） |
+|---|---|---|
+| 大小写 | 不敏感 | **敏感** |
+| `.github` 目录 | 保留 | **跳过**（与 grep 一致） |
+| 深度上限 | 24 | **32** |
+| glob | 只支持 `*` `?` `**` | **`**`、`[]`、`{}`、`!` 排除** |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **93/93** ✅ |
+| legacy | `npm run test:legacy` | **154/154** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| grep/regex 一致性 | 同目录同 pattern | filesScanned **2 = 2**，命中文件相同，`.github` 两者都不扫 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.3.0`。state.json 未变；工具对外参数未变，但 regex 的扫描范围会回到旧规则（含 `.github`、大小写不敏感）。
 ## [1.3.0] — 2026-12-15
 
 ### 一句话
