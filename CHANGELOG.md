@@ -14,6 +14,29 @@
 
 ---
 
+## [1.9.0] — 2026-12-16
+
+### 一句话
+
+上轮记在案的两处「过期不删」这一轮修了：`result` 与 `lock` 的过期文件在写路径上顺带清（每次 ≤10 个）。
+
+### Changed
+
+- **`ultra_result` 的 put 顺带清理过期结果**（`lib/ops/tools/result.js`）：此前只有手动 `prune` 才删。返回里带 `purged`（0 时不出现该键）。
+- **`ultra_lock` 的 acquire 顺带清理过期锁**（`lib/ops/core/lock.js`）：此前只在「同一目标再次 acquire」时删。返回里带 `purged`。
+- 两处都只清 ≤10 个/次；读路径（page/list）不清（要快）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **98/98** ✅（+2：result/lock 清理） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.8.0`。state.json 未变。
 ## [1.8.0] — 2026-12-16
 
 ### 一句话

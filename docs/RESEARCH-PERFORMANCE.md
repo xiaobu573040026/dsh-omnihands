@@ -271,5 +271,21 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 
 | 🕳 | 现状 | 影响 |
 |---|---|---|
-| `ultra_result` 的 `.ops-ultra/results/` | 有 TTL，但**只在手动 `prune` 时删** | 过期文件留在磁盘上 |
-| `ultra_lock` 的 `.ops-ultra/locks/` | 有过期判定（可 takeover），**文件不自动删** | 累积 |
+| `ultra_result` 的 `.ops-ultra/results/` | ~~有 TTL 但只在手动 prune 时删~~ → **1.9.0 已修**（put 顺带清） | — |
+| `ultra_lock` 的 `.ops-ultra/locks/` | ~~有过期判定但不自动删~~ → **1.9.0 已修**（acquire 顺带清） | — |
+
+## 十二、`.ops-ultra` 目录的自动清理（1.9.0）
+
+11.2 记的两处「过期不删」这一轮修了。
+
+| 🕳 | 触发点 | 每次清多少 |
+|---|---|---|
+| `.ops-ultra/results/*.json` | `ultra_result` 的 **put** 写完之后 | ≤10 个过期 |
+| `.ops-ultra/locks/*.json` | `ultra_lock` 的 **acquire**（mkdir 之后） | ≤10 个过期 |
+
+为什么放写路径：`page`/`list` 是读路径，要快；`put`/`acquire` 本来就在写。
+
+**测量**：`result.put` 的返回里带 `purged`（0 时不出现该键）；lock 的 `acquired`/`renewed` 同理。
+
+**测试**：手工构造一个过期结果文件 → put → 断言 `purged >= 1` 且文件消失；
+锁：acquire 后把 `at` 改成 0 → acquire 另一个目标 → 断言过期锁文件被删。

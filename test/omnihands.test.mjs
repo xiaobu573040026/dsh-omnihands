@@ -15,6 +15,8 @@ import { noteCoreExecution, taintOf, resetTaint , noteExecution } from "../lib/g
 import { renderSnapshotMarkdown } from "../lib/export.js";
 import * as entry from "../lib/index.js";
 import * as auditCore from "../lib/ops/core/audit.js";
+import { resultAction } from "../lib/ops/tools/result.js";
+import { lockAction } from "../lib/ops/tools/govern.js";
 import { apply } from "../lib/index.js";
 import { presentCallOf, presentResultOf, presentationMetaOf, presentResultFromMeta } from "../lib/cards.js";
 
@@ -995,6 +997,52 @@ test("audit 轮转：超过 4MB 后旧文件挪成 .1，新文件从空开始", 
     assert.ok(fs.existsSync(file + ".1"), "应发生轮转（audit.jsonl.1 应存在）");
     const size = fs.statSync(file).size;
     assert.ok(size < 20000, "轮转后新文件应很小，实际 " + size + " 字节");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- .ops-ultra 目录的自动清理（2026-12-16） ----------
+// 此前 result 只有手动 prune 才删、lock 只在「同一目标再次 acquire」时删 ——
+// 过期条目会一直留在磁盘上。现在写路径（put / acquire）顺带清一小批。
+test("result: put 会顺带清理过期条目（purged 计数）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-res-"));
+  try {
+    // 手工放一个已过期的结果文件（ttlMs:0 的 put 会被自己 sweep 立刻删掉，
+    // 测不出「第二次 put 清理第一次」——所以直接构造过期文件）
+    const resDir = path.join(dir, ".ops-ultra", "results");
+    fs.mkdirSync(resDir, { recursive: true });
+    const expiredFile = path.join(resDir, "r-expired-test.json");
+    fs.writeFileSync(expiredFile, JSON.stringify({
+      id: "r-expired-test", createdAt: "2000-01-01T00:00:00.000Z", count: 1, fields: null, items: [1],
+      expiresAt: "2000-01-01T00:00:00.000Z",
+    }));
+    const b = resultAction({ action: "put", items: [4, 5], cwd: dir });
+    assert.equal(b.ok, true, JSON.stringify(b).slice(0, 200));
+    assert.ok((b.purged ?? 0) >= 1, "put 应顺带清理过期条目，purged=" + b.purged);
+    assert.equal(fs.existsSync(expiredFile), false, "过期结果文件应被删掉");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lock: acquire 会顺带清理过期锁文件", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-lock-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.txt"), "x");
+    fs.writeFileSync(path.join(dir, "b.txt"), "y");
+    const r1 = lockAction({ action: "acquire", path: "a.txt", cwd: dir });
+    assert.equal(r1.ok, true, JSON.stringify(r1).slice(0, 200));
+    assert.ok(r1.lockFile, "应返回 lockFile");
+    // 把它改成过期
+    const rec = JSON.parse(fs.readFileSync(r1.lockFile, "utf8"));
+    rec.at = 0;
+    fs.writeFileSync(r1.lockFile, JSON.stringify(rec));
+    // acquire 另一个目标（同目录 → 同 locks 目录）→ 触发 sweep
+    const r2 = lockAction({ action: "acquire", path: "b.txt", cwd: dir });
+    assert.equal(r2.ok, true, JSON.stringify(r2).slice(0, 200));
+    assert.equal(fs.existsSync(r1.lockFile), false, "过期锁文件应被 sweep 清掉");
+    assert.ok((r2.purged ?? 0) >= 1, "应报告 purged，实际 " + r2.purged);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
