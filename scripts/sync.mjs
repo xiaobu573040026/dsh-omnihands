@@ -22,6 +22,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const IGNORE = new Set([".git", "node_modules", "dist", "dist-test", ".ops-ultra"]);
 // 测试会把临时目录建在工作区里（.tmp-insight / .tmp-third …）。它们不是源码，
 // 之前漏了这一条，导致远端仓库收进了近 90 个测试残留文件。
+// 1.16.1：这条前缀原来只在「目录」分支判定 —— .tmp-coverage3.txt / .tmp-probe-write.mjs
+// 这类「文件」照样被推了上去。文件分支（walk 的 else-if）也补上同一个判定。
 const IGNORE_PREFIX = ".tmp";
 const IGNORE_FILES = new Set([
   ".publish-cache.json", ".publish.log", ".legacy-test.log",
@@ -50,7 +52,7 @@ async function walk(dir, base = "", out = []) {
     if (e.isDirectory()) {
       if (IGNORE.has(e.name) || e.name.startsWith(IGNORE_PREFIX)) continue;
       await walk(path.join(dir, e.name), rel, out);
-    } else if (!IGNORE_FILES.has(rel) && !/^\.(sync|legacy|preview|publish|scroll-test|paint-test)/.test(rel)
+    } else if (!IGNORE_FILES.has(rel) && !e.name.startsWith(IGNORE_PREFIX) && !/^\.(sync|legacy|preview|publish|scroll-test|paint-test)/.test(rel)
       && !rel.endsWith(".tgz") && rel !== "release-notes.md" && !rel.startsWith("test/.test-home/")) out.push(rel);
   }
   return out;

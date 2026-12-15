@@ -597,3 +597,24 @@ function apply(ctx) {
 `encoding.js` 15.4→78.66、`replace.js` 14.01→73.91、`pathop.js` 8.61→38.08、`files.js` 33.56→47.33。
 
 **未做**：`ultra_batch` / `ultra_result` / `ultra_db` / `ultra_json` / `ultra_sh` 的真实路径仍未进主集。下一轮候选。
+
+---
+
+## 二十六、发版通道把 `.tmp` 文件推到了仓库（1.16.1）
+
+1.16.0 发布核对时发现：远端树里有两个临时文件 —— `.tmp-coverage3.txt`（覆盖率明细）
+与 `.tmp-probe-write.mjs`（写工具探针）。1.15.0 也出现过一次（4 个 `.tmp-*`，当时「待删」把它们删了）。
+同一个坑第二次 → 这次查根因。
+
+`scripts/sync.mjs` 的 `walk()`：
+
+- 目录分支：`if (e.isDirectory()) { if (IGNORE.has(e.name) || e.name.startsWith(IGNORE_PREFIX)) continue; … }`
+- 文件分支（else-if）：检查了 `IGNORE_FILES`、`/^\.(sync|legacy|…)/`、`.tgz`、`release-notes.md`、`test/.test-home/` —— **没有 `.tmp` 前缀**。
+
+所以 `.tmp-insight` 这种**目录**会被跳过，但 `.tmp-coverage3.txt` 这种**文件**照推。
+**修**：文件分支也加 `!e.name.startsWith(IGNORE_PREFIX)`。
+
+**证伪**：下次 sync 输出「待删 `.tmp-coverage3.txt` `.tmp-probe-write.mjs`」→ 删除后 GitHub 树里 `.tmp` 文件为 0。
+
+**教训**：一个过滤条件如果只写在一个分支里，就要问「另一个分支呢」——
+同 1.14.1 语法门禁（只查 14 个文件）、1.15.0 覆盖率（只测注册不测执行），都是「规则只盖了一半」。

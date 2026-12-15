@@ -14,6 +14,32 @@
 
 ---
 
+## [1.16.1] — 2026-12-16
+
+### 一句话
+
+修发版通道：`scripts/sync.mjs` 的 `.tmp` 前缀只对「目录」生效 —— `.tmp-*.txt` / `.tmp-*.mjs` 这类「文件」会被推到 GitHub。文件分支补上同一个判定，并清掉已误推的 2 个文件（`.tmp-coverage3.txt` / `.tmp-probe-write.mjs`）。
+
+### 根因
+
+`walk()` 里 `if (e.isDirectory()) { ... e.name.startsWith(".tmp") }` —— 目录会被跳过；文件分支（else-if）没有同一判定 → 1.16.0 写测试时留下的 `.tmp-*` 文件被 push。1.15.0 也发生过一次（4 个 .tmp-coverage/probe 文件），同类第二次，这次查根因。
+
+### Fixed
+
+- `scripts/sync.mjs`：文件分支加 `!e.name.startsWith(IGNORE_PREFIX)`；注释补记。
+- 下一次 sync 自动把远端已误推的 `.tmp-coverage3.txt`、`.tmp-probe-write.mjs` 删除（`removed = remote - local`）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| sync 输出 | 待删 `.tmp-coverage3.txt` `.tmp-probe-write.mjs` → 删除，树里 `.tmp` 为 0 |
+| `node --check scripts/sync.mjs` | exit 0 |
+| `npm test` / `test:legacy` / `check` | 113 / 154 / 84 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.16.0`。
 ## [1.16.0] — 2026-12-16
 
 ### 一句话
