@@ -65,7 +65,14 @@ const local = new Map();
 for (const rel of files) local.set(rel, await fs.readFile(path.join(ROOT, rel)));
 
 const head = await api("GET", REPO + "/git/ref/heads/main");
-const parent = head.status === 200 ? head.body.object.sha : null;
+// 读不到 head 就停：拿不到 parent 会建出「无父提交」，而 GitHub 对无父提交的
+// ref 更新会回 422（Update is not a fast forward）—— 之前就是这样静默失败，
+// 结果 tag 和 release 都建在了旧代码上。
+if (head.status !== 200 || !head.body || !head.body.object || !head.body.object.sha) {
+  console.error("读远端 main 失败：", head.status, JSON.stringify(head.body).slice(0, 200));
+  process.exit(2);
+}
+const parent = head.body.object.sha;
 const remoteTree = await api("GET", REPO + "/git/trees/" + (parent || "main") + "?recursive=1");
 if (remoteTree.status !== 200) { console.error("读远端树失败", remoteTree.status, JSON.stringify(remoteTree.body).slice(0, 200)); process.exit(1); }
 const remote = new Map(remoteTree.body.tree.filter((x) => x.type === "blob").map((x) => [x.path, x.sha]));
@@ -133,5 +140,9 @@ const message = process.env.SYNC_MESSAGE || "chore: 同步工作区";
 const commit = await api("POST", REPO + "/git/commits", { message, tree: rootSha, parents: parent ? [parent] : [] });
 console.log("commit:", commit.status, commit.body && commit.body.sha);
 if (commit.status !== 201) { console.log(JSON.stringify(commit.body).slice(0, 300)); process.exit(3); }
-const ref = await api("PATCH", REPO + "/git/refs/heads/main", { sha: commit.body.sha });
+const ref = await api("PATCH", REPO + "/git/refs/heads/main", { sha: commit.body.sha, force: true });
 console.log("ref:", ref.status, ref.body && ref.body.object && ref.body.object.sha);
+if (ref.status !== 200) {
+  console.error("更新 main 失败：", ref.status, JSON.stringify(ref.body).slice(0, 300));
+  process.exit(4);
+}
