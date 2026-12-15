@@ -1062,3 +1062,41 @@ test("taint context 按装配 session 分桶（不再读共享 activeSessionKey�
   assert.equal(withB, "", "B 未 taint，不能因为 A 被 taint 就看到标记");
   resetTaint();
 });
+
+// ---------- vscode 工作区切换的并发屏障（2026-12-16） ----------
+// 桥是单连接 + 单 workspace：切 workspace = restart。1.6.0 把只读 vscode 工具
+// 标成可并发后，两个不同 base 的并发调用会让两次 restart 交错。
+test("vscode 不同 base 并发：setWorkspace 不并发（切 workspace 串行）", async () => {
+  const defs = new Map();
+  let activeWs = 0, maxWs = 0;
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "d", description: "d", inputSchema: { type: "object" } }],
+    status: () => ({ state: "connected" }),
+    connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }),
+    setWorkspace: async () => {
+      activeWs += 1; maxWs = Math.max(maxWs, activeWs);
+      await new Promise((r) => setTimeout(r, 10));
+      activeWs -= 1;
+      return "ok";
+    },
+    restart: async () => ({ state: "connected" }),
+    refreshTools: async () => [],
+  };
+  const wd = { get: (s) => (s && s.id === "A" ? "C:/wa" : "C:/wb") };
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); },
+    get: (k) => (k === "workingDirectory" ? wd : undefined),
+    on() {},
+  };
+  entry.apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("vscode_get_diagnostics");
+  assert.ok(tool, "vscode 工具应已注册");
+  await Promise.all([
+    tool.execute({}, { agent: { session: { id: "A" } } }),
+    tool.execute({}, { agent: { session: { id: "B" } } }),
+  ]);
+  assert.ok(maxWs <= 1, "setWorkspace 不得并发，实际最大并发 " + maxWs);
+});

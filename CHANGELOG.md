@@ -14,6 +14,39 @@
 
 ---
 
+## [1.9.4] — 2026-12-16
+
+### 一句话
+
+1.6.0 放开只读 vscode 工具并发时，它们的 execute 仍在写共享的 `state.lastBase` 并调 `bridge.setWorkspace`（内部 `restart()`）—— 两个不同 base 的并发调用会让 restart 交错。加读写锁式屏障。
+
+### 问题
+
+`lib/index.js` vscode 工具的 execute：
+
+```js
+if (base && base !== state.lastBase) { state.lastBase = base; await bridge.setWorkspace(base); }
+```
+
+桥是**单连接 + 单 workspace**（切 workspace = restart）。1.6.0 把 30 个只读 vscode 工具标成 `isConcurrencySafe: true` 后，不同 base 的并发调用会把这两步交错：double restart、connectPromise 复用、正在飞的 callTool 掉到新 workspace。1.6.0 的并发实测只覆盖了「同一 base」，没覆盖这一路。
+
+### 改
+
+- `ensureVscodeWorkspace(base)`：切 workspace 串行化（promise chain）+ 等待在飞调用结束（读写锁式屏障）
+- 同 workspace 仍走快速路径 → 并发不受影响
+- execute 用 `try/finally` 维护 in-flight 计数（任何 return 都会释放）
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试：两个不同 base 并发 → setWorkspace 最大并发度 ≤ 1 | **100/100** |
+| 临时把 ensureVscodeWorkspace 改回直接切（不串行） | **99/100，恰好该测试失败** |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.3`。
 ## [1.9.3] — 2026-12-16
 
 ### 一句话

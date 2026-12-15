@@ -326,3 +326,15 @@ DSH 的调度是「独占屏障 + 滚动池并行」，**只有 `isConcurrencySa
 | 新测试：A tainted → 装配 A 非空、装配 B 为空 | 通过 |
 | 临时改回旧逻辑 | **98/99，恰好该测试失败** |
 | 恢复后 | 99/99 |
+
+## 十五、vscode 工作区切换的并发屏障（1.9.4）
+
+1.6.0 放开只读 vscode 工具并发时遗漏：`execute` 里仍在写共享 `state.lastBase` 并调 `bridge.setWorkspace()`（内部 restart）。
+两个不同 base 的并发调用会让 restart 交错。1.6.0 的并发实测只覆盖同一 base。
+
+修：`ensureVscodeWorkspace(base)` —— 切 workspace 串行（promise chain）+ 等 in-flight 调用结束；同 base 走快速路径保持并发。
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试（不同 base 并发 → setWorkspace 最大并发度 ≤1） | 100/100 |
+| 去掉屏障 | 99/100，恰好该测试失败 |
