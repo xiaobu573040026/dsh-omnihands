@@ -930,6 +930,20 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 - `ultra_rewrite`：`console.log($$$A)` → `logger.info($$$A)`，dryRun 不改文件 → confirm 后文件变化 → 缺 replacement 拒。
 
 **结果**：行 72.59 → **72.71**，函数 68.12 → **68.49**；132/132。
+
+---
+
+## 四十、`structured.js` 46.34%：`set` / `convert` 的 PyYAML 主集测试（1.17.12）
+
+1.17.11 覆盖率表：`structured.js` 行 46.34% / 函数 46.67% —— 缺口集中在 282-327 行：`set` 与 `convert` 从未执行。
+
+本机 PyYAML 6.0.3 可用（python）。
+
+**测试**：
+- `ultra_json` set：无 confirm 拒 → confirm 写回 a.b=2 → convert→yaml（rendered 含 `name: hi`）→ convert→csv 落盘 out.csv → 非法 to 拒；
+- `ultra_json` yaml：`y.yml` 的 set（PyYAML）→ get 读回 2。
+
+**结果**：行 72.71 → **73.74**，函数 68.49 → **69.12**；134/134。
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。

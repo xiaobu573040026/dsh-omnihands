@@ -323,3 +323,33 @@ test("ultra_rewrite: dryRun 不动文件，confirm 才落盘", async () => {
   const noRepl = await structuredRewrite({ pattern: "console.log($$$A)", language: "js", path: d, cwd: d });
   assert.equal(noRepl.ok, false);
 });
+
+test("ultra_json: set 需要 confirm，confirm 后写入；convert 出 yaml/csv", async () => {
+  const d = sub("t12");
+  const file = path.join(d, "x.json");
+  fs.writeFileSync(file, JSON.stringify({ a: { b: 1 }, name: "hi" }));
+  const noConfirm = await structuredAction({ action: "set", file, pointer: "a.b", value: "2", cwd: d });
+  assert.equal(noConfirm.ok, false, "set 无 confirm 应被拒");
+  const set = await structuredAction({ action: "set", file, pointer: "a.b", value: "2", confirm: true, cwd: d });
+  assert.equal(set.ok, true, JSON.stringify(set).slice(0, 200));
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).a.b, 2);
+  const toYaml = await structuredAction({ action: "convert", file, to: "yaml", cwd: d });
+  assert.equal(toYaml.ok, true, JSON.stringify(toYaml).slice(0, 200));
+  assert.match(String(toYaml.rendered), /name: hi/);
+  const toCsvOut = await structuredAction({ action: "convert", file, to: "csv", out: "out.csv", cwd: d });
+  assert.equal(toCsvOut.ok, true);
+  assert.ok(fs.existsSync(path.join(d, "out.csv")));
+  const badTo = await structuredAction({ action: "convert", file, to: "xml", cwd: d });
+  assert.equal(badTo.ok, false);
+});
+
+test("ultra_json: yaml 文件的 set 走 PyYAML 并回写", async () => {
+  const d = sub("t13");
+  const f = path.join(d, "y.yml");
+  fs.writeFileSync(f, "a: 1\nb: hello\n");
+  const s = await structuredAction({ action: "set", file: f, pointer: "a", value: "2", confirm: true, cwd: d });
+  assert.equal(s.ok, true, JSON.stringify(s).slice(0, 200));
+  const back = await structuredAction({ action: "get", file: f, pointer: "a", cwd: d });
+  assert.equal(back.ok, true);
+  assert.equal(back.value, 2);
+});

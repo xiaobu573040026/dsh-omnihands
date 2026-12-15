@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.12] — 2026-12-21
+
+### 一句话
+
+`structured.js` 46.34% → 补 2 条主集测试：`set` 需要 confirm、confirm 后写回并 convert 到 yaml（PyYAML）/csv；yaml 文件的 set 走 PyYAML 回写再 get 读回。行 72.71→73.74、函数 68.49→69.12。
+
+### 缺口（1.17.11 之后）
+
+- `structured.js` 行 46.34% / 函数 46.67%：`set` / `convert` 分支（282-327 行）在主集从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 134 断言：
+  - `ultra_json` set：无 confirm 拒 → confirm 写回 a.b=2 → convert→yaml（rendered 含 `name: hi`）→ convert→csv 落盘 out.csv → 非法 to 拒；
+  - `ultra_json` yaml：`y.yml` 的 set（走 PyYAML）→ get 读回 2。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **134/134**（+2）|
+| `npm run test:coverage` | 行 73.74% / 函数 69.12% / 分支 55.65% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.11`
+
+---
+
 ## [1.17.11] — 2026-12-21
 
 ### 一句话
