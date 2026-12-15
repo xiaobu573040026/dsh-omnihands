@@ -157,3 +157,25 @@ test("renameWithRetry: 瞬态 EPERM 重试后成功，ENOENT 立即抛", async (
   assert.throws(() => renameWithRetry("a", "b", { rename: enoent, sleep: () => {} }), /missing/);
   assert.equal(n, 1, "非瞬态错误不重试");
 });
+
+test("bridge /vscode/launch: 没有 code 命令时返回 code-cli-missing（spawn 不会同步抛）", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const { resetCommandCache } = await import("../lib/ops/core/exec.js");
+  const routes = makeRoutes({ getWorkspace: () => ROOT });
+  const route = routes.find((r) => r.path.endsWith("/vscode/launch"));
+  assert.ok(route, "launch 路由应存在");
+  let replied = null;
+  const res = { writeHead: () => {}, end: (s) => { replied = JSON.parse(s); } };
+  const req = { headers: { host: "127.0.0.1:1" }, method: "POST" };
+  const oldPath = process.env.PATH;
+  process.env.PATH = "";
+  resetCommandCache();
+  try {
+    await route.handler(req, res);
+    assert.equal(replied && replied.ok, false, "没有 code 时不应报成功");
+    assert.equal(replied.code, "code-cli-missing");
+  } finally {
+    process.env.PATH = oldPath;
+    resetCommandCache();
+  }
+});

@@ -830,3 +830,30 @@ if (!hasCommand("python")) return { ok: false, reason: "本机没有 python，�
 **验证**：`npm run test:coverage` exit 0，124/124，行 67.93 / 函数 64.92 / 分支 55.00。
 
 **教训**：阈值不是一次设定就不动的 —— 实测涨了，阈值也该跟着涨；否则门禁的信号是迟滞的。
+
+---
+
+## 三十五、spawn 的 ENOENT 不会抛：launchEditor 假成功（1.17.7）
+
+`bridge.js` 的 `launchEditor` 原写法：
+
+```js
+for (const command of ["code.cmd", "code"]) {
+  try {
+    const child = spawn(command, ["--reuse-window", workspace], { shell: true, ... });
+    child.unref();
+    return { ok: true, value: { launched: true, command, ... } };
+  } catch {}
+}
+```
+
+`spawn` 启动不存在的命令**不会同步 throw** —— ENOENT 走异步 `error` 事件。
+所以那个 `catch {}` 永远进不去，循环第一次就 return 成功。
+
+**实测**（PATH 置空 + resetCommandCache → 直接调 `/api/omnihands/vscode/launch` 的 handler，假 req/res 收 JSON）：
+修复前 `replied.ok === true`；修复后 `{ ok: false, code: "code-cli-missing" }`。
+
+**修**：先 `await resolveCommand("code")`（exec 层的 where/which 缓存），POSIX 另看 `/usr/local/bin/code`；
+有才 spawn，`command` 改为返回解析出的真路径。
+
+**教训**：`spawn` / `exec` / `fork` 的错误都是异步的 —— 用 `try/catch` 包住整次调用是假安全。

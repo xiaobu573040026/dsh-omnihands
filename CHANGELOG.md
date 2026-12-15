@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.7] — 2026-12-21
+
+### 一句话
+
+`bridge.js` 的 `launchEditor`：`spawn` 对不存在的命令不会同步抛错（ENOENT 走异步 error 事件），那个 `catch` 永远进不去 —— PATH 没有 code 时也返回 `launched:true`。改成先 `resolveCommand("code")` 探测，无则 `code-cli-missing`。+1 测试 → **125/125**。
+
+### 缺口（1.17.6 之后）
+
+- `lib/bridge.js` `launchEditor`：PATH 没有 code 时旧返回 `ok:true / launched:true`（实测 `replied.ok === true`）；`catch {}` 永不执行。
+- `bridge.js` 此前没有任何路由测试（覆盖率 8%）。
+
+### Fixed
+
+- `launchEditor`：`resolveCommand("code")` 探真伪（POSIX 另看 /usr/local/bin/code）；无 → `{ok:false, code:"code-cli-missing"}`。
+- `test/ops-tools-more.test.mjs`：+1 条（PATH 置空 + resetCommandCache → POST /vscode/launch → code-cli-missing）→ 125 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **125/125**（+1）|
+| `npm run test:coverage` | 行 69.14% / 函数 64.25% / 分支 54.84%（阈值 67 / 64）|
+| 修前/修后 | 修前 `replied.ok === true`；修后 `code-cli-missing` |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.6`
+
+---
+
 ## [1.17.6] — 2026-12-21
 
 ### 一句话
