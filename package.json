@@ -1,7 +1,7 @@
 {
   "name": "dsh-omnihands",
-  "version": "1.15.0",
-  "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，零运行时依赖 + 自带 MCP 客户端）+ 五视图控制面板 + 风险注解 + Lethal Trifecta + 会话级 taint + 限流 + 脱敏记录 + 卡片投影 + 全局观测；可并行 49/96（本地只读 19 + VS Code 只读 30），扫描按 8ms 时间预算让出。实测 DSH 0.3.0-rc.2 / VS Code 1.150.0 / Windows 11；107 断言（+覆盖率门禁 test:coverage：行 55% / 函数 50%）。",
+  "version": "1.16.0",
+  "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，零运行时依赖 + 自带 MCP 客户端）+ 五视图控制面板 + 风险注解 + Lethal Trifecta + 会话级 taint + 限流 + 脱敏记录 + 卡片投影 + 全局观测；可并行 49/96（本地只读 19 + VS Code 只读 30），扫描按 8ms 时间预算让出。实测 DSH 0.3.0-rc.2 / VS Code 1.150.0 / Windows 11；113 断言（+覆盖率门禁 test:coverage：行 60% / 函数 58%）。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -20,8 +20,8 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "check": "node scripts/check-syntax.mjs",
-    "test": "node --test test/omnihands.test.mjs test/client-slots.test.mjs test/density.test.mjs test/ops-readonly-smoke.test.mjs",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=55 --test-coverage-functions=50 test/omnihands.test.mjs test/client-slots.test.mjs test/density.test.mjs test/ops-readonly-smoke.test.mjs",
+    "test": "node --test test/omnihands.test.mjs test/client-slots.test.mjs test/density.test.mjs test/ops-readonly-smoke.test.mjs test/ops-write-e2e.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=60 --test-coverage-functions=58 test/omnihands.test.mjs test/client-slots.test.mjs test/density.test.mjs test/ops-readonly-smoke.test.mjs test/ops-write-e2e.test.mjs",
     "test:legacy": "node --test \"test/legacy/*.test.mjs\"",
     "selfcheck": "node scripts/selfcheck.mjs",
     "prepack": "node scripts/build-client.mjs",

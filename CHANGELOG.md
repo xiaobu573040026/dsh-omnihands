@@ -14,6 +14,41 @@
 
 ---
 
+## [1.16.0] — 2026-12-16
+
+### 一句话
+
+给**写工具**补端到端测试：`ultra_write` / `ultra_pathop` / `ultra_replace` / `ultra_encoding` 的成功与拒绝路径首次进主集（`test/ops-write-e2e.test.mjs`，+6 断言，**113/113**）；行覆盖 55.95% → **62.24%**、函数 54.07% → **59.29%**，门禁阈值同步抬到 60 / 58。
+
+### 缺口
+
+1.15.0 的覆盖率基线里 `lib/ops/tools/*` 写工具 8–35%（`encoding.js` 15.4%、`replace.js` 14.01%、`pathop.js` 8.61%、`files.js` 33.56%）—— 主测试只验证「注册 / 描述」。`test/legacy` 另有 154 条，但不在覆盖率口径里。
+
+### Added
+
+- `test/ops-write-e2e.test.mjs`（+6 条，全部在 `.tmp-write-e2e-*` 临时目录，`test.after` 删除）：
+  - `ultra_write`：dryRun 不落盘 / 真写落盘 / 缺 path 结构化报错；edits 唯一替换成功，find 不存在 → 整批失败不写半截；expectedRevision 不匹配 & `absent` 已存在 → 拒绝且磁盘不变。
+  - `ultra_pathop`：copy dryRun 不落盘、真 copy 落盘；目录 remove 需 recursive。
+  - `ultra_replace`：默认 dryRun 只预览（wrote:false）、`dryRun:false` 才写。
+  - `ultra_encoding`：convert 未带 confirm → `applied:false` 不写盘；`confirm:true` 才写。
+
+### Changed
+
+- `npm test`：107 → **113**（两个 script 都加了新文件）。
+- `test:coverage` 阈值：55 / 50 → **60 / 58**。
+- README / description 数字：断言 107→113、check 83→84 文件、覆盖率行 62.24% / 59.29%。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **113/113**（+6） |
+| `npm run test:coverage` | 行 62.24% / 函数 59.29% / 分支 56.64%（阈值 60 / 58，exit 0） |
+| 覆盖率涨幅 | `encoding.js` 15.4→78.66 · `replace.js` 14.01→73.91 · `pathop.js` 8.61→38.08 · `files.js` 33.56→47.33 · `govern.js` 33.93→78.57 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.15.0`。
 ## [1.15.0] — 2026-12-16
 
 ### 一句话

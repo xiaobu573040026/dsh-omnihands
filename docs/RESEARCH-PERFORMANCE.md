@@ -563,3 +563,37 @@ function apply(ctx) {
 
 **剩的**：`lib/ops/tools/*` 仍有大量未覆盖（`sh.js` 12.94%、`graph.js` 10.93%…）——
 写工具的真实执行路径要拿到可安全的测试夹具才值得补。下一轮候选。
+
+---
+
+## 二十五、写工具的真实执行路径（1.16.0）
+
+1.15.0 的覆盖率基线留下一个缺口：`lib/ops/tools/*` 的写工具 8–35%
+（`encoding.js` 15.4%、`replace.js` 14.01%、`pathop.js` 8.61%、`files.js` 33.56%）——
+主集只验证「注册 / 描述」，`execute` 的写路径从没被跑过。`test/legacy` 有 154 条但不进覆盖率口径。
+
+**修**（1.16.0）：`test/ops-write-e2e.test.mjs`（+6 条），全部写进 `mkdtemp` 的 `.tmp-write-e2e-*`，
+`test.after` 删掉。锁的是「不该写时绝不写」这一组不变量：
+
+| 工具 | 断言 | 为什么重要 |
+|---|---|---|
+| `ultra_write` | dryRun 不落盘；真写照写；缺 path 返回 `{ok:false,reason}` | dryRun 是「先看后写」的承诺 |
+| `ultra_write` edits | find 不存在 → **整批失败、不写半截** | 部分写入会毁掉文件 |
+| `ultra_write` expectedRevision | 不匹配 / `absent` 但已存在 → 拒绝，磁盘不变 | 并发覆盖防护 |
+| `ultra_pathop` | copy dryRun 不落盘；目录 remove 需 recursive | 「默认不破坏」 |
+| `ultra_replace` | 默认 dryRun（wrote:false）；`dryRun:false` 才写 | 默认只预览 |
+| `ultra_encoding` | convert 未带 confirm → `applied:false`；confirm 才写 | confirm 闸 |
+
+**结果**：
+
+| 指标 | 1.15.0 | 1.16.0 |
+|---|---|---|
+| 行 | 55.95% | **62.24%** |
+| 函数 | 54.07% | **59.29%** |
+| 分支 | 60.6% | 56.64%（新执行路径让分母变大） |
+| 断言 | 107 | **113** |
+
+**门禁**：`test:coverage` 阈值 55/50 → **60/58**（60/58 实测 exit 0）。
+`encoding.js` 15.4→78.66、`replace.js` 14.01→73.91、`pathop.js` 8.61→38.08、`files.js` 33.56→47.33。
+
+**未做**：`ultra_batch` / `ultra_result` / `ultra_db` / `ultra_json` / `ultra_sh` 的真实路径仍未进主集。下一轮候选。
