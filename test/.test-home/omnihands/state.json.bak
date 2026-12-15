@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "groups": {},
+  "tools": {},
+  "vscode": {
+    "enabled": true,
+    "autoLaunch": true,
+    "groups": {},
+    "disabledTools": {}
+  },
+  "ui": {
+    "theme": "auto",
+    "density": "comfortable",
+    "showDisabled": true
+  },
+  "stats": {
+    "bench_mem": {
+      "calls": 3,
+      "errors": 1,
+      "lastAt": 1797298296508
+    },
+    "bench_flush": {
+      "calls": 1,
+      "errors": 0,
+      "lastAt": 1797298296508
+    },
+    "bench_patch": {
+      "calls": 1,
+      "errors": 0,
+      "lastAt": 1797298296512
+    }
+  }
+}

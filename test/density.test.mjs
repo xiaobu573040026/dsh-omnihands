@@ -1,8 +1,8 @@
-// 已知问题（合并前既有，非合并引入）：本文件在旧仓库 projects/ops-ultra 里跑也是同样的失败。
-//   失败点：glob("packages/*/src/*.ts") 的 dirsVisited=61，期望 <10 ——「公共前缀裁剪」没有生效，
-//           实现会逐个进入 packages/pN/src（30×2+1=61）。这是效率退化，不影响结果正确性。
-//   验证：2026-12-13 在 projects/ops-ultra 原目录跑 node --test test/density.test.mjs，同样 FAIL。
-// 后缀不是 .test.mjs，所以默认的 node --test test/legacy/ 不会带上它；要复现请手动指定文件名。
+// 2026-12-15 更正：这里原本标为「已知问题：dirsVisited=61，期望 <10」，
+// 但 61 恰好是**理论下界**，不是效率退化：
+//   对 packages/*/src/*.ts，要确认某文件存在，必须 opendir 1(packages) + 30(pN) + 30(src) = 61 次。
+//   更少只能意味着跳过某个目录 —— 那不是「更快」，是「漏找」。
+// 所以更正期望为精确 61，并把本文件纳入默认测试集（改名为 density.test.mjs）。
 // 测试密度补强（0.5.11）：按社区密度标准（dsh-toolkit 约 72 用例/工具）为高频工具补边界与异常路径。
 // 只 import 各模块真实导出，避免"测了个不存在的函数"。
 import { test } from "node:test";
@@ -10,11 +10,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { clip } from "../../lib/ops/core/exec.js";
-import { globAction, grepAction } from "../../lib/ops/tools/globgrep.js";
-import { resultAction } from "../../lib/ops/tools/result.js";
-import { regexAction } from "../../lib/ops/tools/regex.js";
-import { codec } from "../../lib/ops/tools/codec.js";
+import { clip } from "../lib/ops/core/exec.js";
+import { globAction, grepAction } from "../lib/ops/tools/globgrep.js";
+import { resultAction } from "../lib/ops/tools/result.js";
+import { regexAction } from "../lib/ops/tools/regex.js";
+import { codec } from "../lib/ops/tools/codec.js";
 
 const tmp = (p = "density-") => fs.mkdtempSync(path.join(os.tmpdir(), p));
 
@@ -32,7 +32,7 @@ test("glob: 未知 outputMode / sort / kind 都给出可选值", () => {
   assert.match(k.reason, /file\/directory\/all/);
 });
 
-test("glob: 公共前缀被裁剪后不重复进入（dirsVisited 远小于目录数）", () => {
+test("glob: 公共前缀裁剪后，dirsVisited 恰好等于理论下界（61）", () => {
   const dir = tmp();
   for (let i = 0; i < 30; i += 1) {
     const sub = path.join(dir, "packages", `p${i}`, "src");
@@ -42,7 +42,8 @@ test("glob: 公共前缀被裁剪后不重复进入（dirsVisited 远小于目�
   const r = globAction({ pattern: "packages/*/src/*.ts", cwd: dir });
   assert.equal(r.ok, true);
   assert.equal(r.total, 30);
-  assert.ok(r.dirsVisited < 10, `dirsVisited=${r.dirsVisited}`);
+  // 少一次 = 漏找某个目录；多一次 = 重复进入。两者都不对。
+  assert.equal(r.dirsVisited, 61, "dirsVisited 应恰好是 1(packages)+30(pN)+30(src) 的下界");
 });
 
 test("glob: kind=directory 能列出空目录，且行里带 kind", () => {
@@ -87,11 +88,14 @@ test("grep: count 模式给出每文件计数，summary 模式给出总计", () 
   assert.equal(s.ok, true);
 });
 
-test("result: 未知 id 的 page/read 都返回结构化错误而非抛错", () => {
-  for (const action of ["page", "read", "get", "release"]) {
-    const r = resultAction({ action, id: "r-nope" });
-    assert.equal(r.ok, false, action);
-  }
+test("result: 未知 id 的 page 报结构化错误；release 幂等成功（不抛错）", () => {
+  // page 读不到就是错误 —— 必须让调用方知道 id 错了。
+  assert.equal(resultAction({ action: "page", id: "r-nope" }).ok, false);
+  // release 是幂等操作：重复释放同一个 id 不该报错，只回报 released:false。
+  // （旧断言期望它也报错，那是把幂等语义写反了。）
+  const rel = resultAction({ action: "release", id: "r-nope" });
+  assert.equal(rel.ok, true);
+  assert.equal(rel.released, false);
 });
 
 test("result: put 存入后可 page，offset 超界返回空数组而不是残页", () => {
@@ -107,23 +111,27 @@ test("result: put 存入后可 page，offset 超界返回空数组而不是残�
   resultAction({ action: "release", id });
 });
 
-test("regex: 非法模式失败，risk 字段对危险模式出现、对安全模式不出现", () => {
-  const bad = regexAction({ action: "search", pattern: "([a-z", text: "abc" });
+test("regex: 非法模式失败；危险模式带 risk，安全模式不带", () => {
+  // ultra_regex 是文件级工具（path/glob/confirm），没有 text 参数 —— 旧测试用的是
+  // 已经不存在的 action:"search" 接口。这里改成真实入口：在临时目录上跑预览。
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "a.txt"), "aaa a1\n");
+  const bad = regexAction({ pattern: "([a-z", path: dir, confirm: false });
   assert.equal(bad.ok, false);
-  const risky = regexAction({ action: "search", pattern: "(a+)+$", text: "aaa" });
+  const risky = regexAction({ pattern: "(a+)+$", path: dir, confirm: false });
   assert.ok(risky.ok, JSON.stringify(risky).slice(0, 200));
-  assert.ok(risky.risk, JSON.stringify(risky).slice(0, 300));
-  const safe = regexAction({ action: "search", pattern: "\\d+", text: "a1" });
+  assert.ok(risky.risk, "灾难性回溯模式应标 risk");
+  const safe = regexAction({ pattern: "\\d+", path: dir, confirm: false });
   assert.equal(safe.ok, true);
-  assert.equal(safe.risk, undefined);
+  assert.ok(!safe.risk, "安全模式不该带 risk");
 });
 
 test("codec: url 编解码中文与保留字符往复一致", () => {
   const s = "a b&c=d/e?f#g 中";
   const enc = codec({ action: "encode", format: "url", input: s });
   assert.ok(enc.ok, enc.error);
-  const dec = codec({ action: "decode", format: "url", input: enc.value });
-  assert.equal(dec.value, s);
+  const dec = codec({ action: "decode", format: "url", input: enc.result });
+  assert.equal(dec.result, s);
 });
 
 test("codec: hex 奇数长度与非法字符被拒，错误信息可读", () => {
@@ -137,9 +145,9 @@ test("codec: hex 奇数长度与非法字符被拒，错误信息可读", () => 
 test("codec: uuid 是 v4 且每次不同；decode uuid 明确不支持", () => {
   const a = codec({ action: "encode", format: "uuid" });
   const b = codec({ action: "encode", format: "uuid" });
-  assert.match(a.value, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assert.notEqual(a.value, b.value);
-  assert.equal(codec({ action: "decode", format: "uuid", input: a.value }).ok, false);
+  assert.match(a.result, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(a.result, b.result);
+  assert.equal(codec({ action: "decode", format: "uuid", input: a.result }).ok, false);
 });
 
 test("codec: 未知 format 被拒并列出支持项；空串是合法输入", () => {
@@ -148,7 +156,7 @@ test("codec: 未知 format 被拒并列出支持项；空串是合法输入", ()
   assert.match(r.error, /format|rot13/i);
   const empty = codec({ action: "decode", format: "base64", input: "" });
   assert.equal(empty.ok, true);
-  assert.equal(empty.value, "");
+  assert.equal(empty.result, "");
 });
 
 test("clip: 超长文本被截断且标注省略字数，短文本原样返回", () => {

@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **73/73**；`npm run check` 14 个入口；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **90/90**；`npm run check` 14 个入口；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
 | Node.js | ≥ 22 | 运行时要求，CI 同版本 |
@@ -67,7 +67,7 @@ flowchart LR
 | 只读工具 | **49**（「只读」预设一键收敛到这一档） |
 | 破坏性工具 | **41** |
 | 接触开放世界 | **9** |
-| 测试断言 | **73** |
+| 测试断言 | **90** |
 
 ---
 
@@ -151,30 +151,22 @@ flowchart LR
 
 ### 性能：热路径零同步 I/O
 
-统计（calls/errors/lastAt）只用于展示，曾经每次调用都同步写 `state.json`（临时文件 + 备份 + rename），实测 **8.17 ms/次** —— 一个 1 ms 的工具加上它就变 9 ms。现在 `bumpStat` 只累加内存，2 秒后合并落盘一次：
+统计（calls/errors/lastAt）只用于展示。它曾经每次调用都同步写 `state.json`（临时文件 + 备份 + rename），实测 **8.17 ms/次**；现在只累加内存，2 秒后合并落盘一次。
 
-| 📏 操作 | 改前 | 改后 |
-|---|---|---|
-| `bumpStat` | 8.17 ms | **0.0024 ms** |
-| `readState` | 0.038 ms | 0.038 ms |
+第一轮「质量 + 性能」优化后（完整数据与逐项证据见 [docs/RESEARCH-PERFORMANCE.md](docs/RESEARCH-PERFORMANCE.md)）：
 
----
+| 📏 操作 | 改前 | 改后 | 倍数 |
+|---|---|---|---|
+| `readState`（命中） | 48.37 µs | **0.39 µs** | 124× |
+| `readState` + pending | 64.02 µs | **0.73 µs** | 88× |
+| `digestArgs` | 3.88 µs | **2.14 µs** | 1.8× |
+| `record` | 4.13 µs | **3.42 µs** | 1.2× |
+| 2000 文件扫描 | 435 ms | **313 ms** | 省 121 ms |
+| **单次工具调用固定开销** | **约 57 µs** | **约 8 µs** | **约 7×** |
 
-## 🖥 控制面板
+复查：`npm run bench`（热路径，DSH_HOME 自动隔离）、`npm run bench:register`（装载与注册，实测 96 工具 1.2 ms）。
 
-左侧边栏点手形图标进入。一个 App bar + 五个视图，**每个视图回答一个问题**：
-
-| 👁 视图 | 回答的问题 | 主要内容 |
-|---|---|---|
-| 总览 | 现在能用什么、有什么要注意 | 两族能力卡（启用率进度条）、外泄通道摘要、「下一步建议」、预设入口、最近调用 |
-| 能力 | 哪些工具开着、怎么改 | 搜索 + 分段筛选 + 分组手风琴 + 逐工具开关（带 `[风险]` 与调用统计） |
-| 安全 | 外泄通道通不通、怎么断 | 三件套三腿明细 +「断开整条腿」+ taint 状态与清除 + 限流三档 + 预设影响预览 |
-| 调用 | 模型刚才做了什么 | 流水表（宿主工具带「宿主」标记）+ 统计 + 清空（二次确认） |
-| 设置 | 路径、主题、维护 | 状态文件、主题（跟随/浅/深）、密度、VS Code 工作区、维护动作 |
-
-**配色交还宿主**：`--oh-*` 全部是 `--dsw-alias-*` 的别名（带 fallback），宿主切深浅色时面板一起变。
-
-**键盘**：`1`–`5` 切视图，`/` 聚焦搜索，`Esc` 清空搜索 / 关闭确认条。
+> ⚠️ 已知未做：扫描仍是同步 I/O —— 2 万文件会阻塞事件循环约 1.5 秒。异步化要改 4 个工具 + 20 处 legacy 测试，且收益取决于宿主是否并发调用工具，见研究报告的「剩余缺口」。
 
 ### 布局约束（改 UI 前必读）
 
@@ -254,7 +246,7 @@ preset 的 id 刻意不改：profile 里 `agent-preset-registry.selectedDefault`
 ```bash
 npm run build        # lib/ui.css + lib/client.src.js -> lib/client.js（内联 CSS）
 npm run check        # 所有 lib 入口的语法检查
-npm test             # 73 个断言
+npm test             # 90 个断言
 npm run check:layout # 复刻宿主约束跑真实布局自检（需本机 Edge）
 npm run selfcheck    # 检查本机 profile 接线（bundles / 依赖 / 路由 / 旧插件残留）
 npm run release      # 打 tag + 建 release + 挂 tgz 附件（幂等，可重跑）
@@ -267,7 +259,7 @@ lib/            宿主半体：工具注册、门控、HTTP 桥、提示词段�
 lib/ops/        37 个本地工具实现（纯 Node，零依赖）
 lib/vscode/     MCP 客户端 + 随包分发的 CLI
 lib/client.js   控制面板（由 ui.css + client.src.js 构建）
-test/           73 个断言；test/legacy/ 原 OPS 回归
+test/           90 个断言；test/legacy/ 原 OPS 回归
 docs/           设计/UI/迁移/交付模板
 vscode-extension/  VS Code 扩展（0.7.0）
 ```
@@ -280,7 +272,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 
 | 🧾 集合 | 命令 | 状态 |
 |---|---|---|
-| 主断言 | `npm test` | **73/73** ✅ |
+| 主断言 | `npm test` | **90/90** ✅ |
 | 语法检查 | `npm run check` | 14 个入口 ✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |

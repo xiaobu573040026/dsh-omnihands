@@ -1,0 +1,75 @@
+// 装载与注册基线：量「插件启动一次要付多少代价」，以及 96 个工具进注册表要多久。
+//
+// 为什么值得单独量：工具注册发生在插件装载、以及面板改开关之后（syncOpsTools /
+// syncVscodeTools 会重新注册）。如果这里慢，用户感受到的是「点开关卡一下」。
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+
+const HOME = mkdtempSync(path.join(tmpdir(), "omnihands-reg-"));
+process.env.DSH_HOME = HOME;
+
+const { apply } = await import("../lib/index.js");
+const { TOOLS } = await import("../lib/ops/index.js");
+const catalog = await import("../lib/catalog.js");
+
+function makeCtx(registry) {
+  const fakeScoped = {
+    tools: { register: (def) => { registry.push(def.name); return () => {}; } },
+    get: (key) => (key === "systemPrompt" ? { section: () => () => {} } : undefined),
+    commands: { register: () => () => {} },
+  };
+  return {
+    inject(services, fn) {
+      if (Array.isArray(services) && (services.includes("tools") || services.includes("systemPrompt"))) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+}
+
+function makeBridge(toolNames) {
+  return {
+    tools: toolNames.map((n) => ({ name: n.replace(/^vscode_/, ""), title: n, description: "d", inputSchema: { type: "object" } })),
+    status: () => ({ state: "idle" }),
+    connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }),
+    setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }),
+    refreshTools: async () => [],
+  };
+}
+
+const vsNames = Object.keys(catalog.VSCODE_TOOL_META).map((n) => "vscode_" + n);
+
+function once(bridgeTools) {
+  const registry = [];
+  const t0 = performance.now();
+  apply(makeCtx(registry), { bridge: makeBridge(bridgeTools) });
+  const ms = performance.now() - t0;
+  return { ms, count: registry.length };
+}
+
+// 预热一次
+once([]);
+once(vsNames);
+
+const rows = [];
+for (let i = 0; i < 5; i++) rows.push(once([]));
+const plain = rows.reduce((a, r) => a + r.ms, 0) / rows.length;
+
+const rows2 = [];
+for (let i = 0; i < 5; i++) rows2.push(once(vsNames));
+const full = rows2.reduce((a, r) => a + r.ms, 0) / rows2.length;
+
+console.log("装载与注册基线（DSH_HOME 隔离）");
+console.log("".padEnd(64, "-"));
+console.log("场景".padEnd(34) + "耗时".padStart(12) + "注册数".padStart(10));
+console.log(("仅本地工具（" + TOOLS.length + " 个）").padEnd(34) + (plain.toFixed(1) + " ms").padStart(12) + String(rows[0].count).padStart(10));
+console.log(("全部（" + (TOOLS.length + vsNames.length) + " 个）").padEnd(34) + (full.toFixed(1) + " ms").padStart(12) + String(rows2[0].count).padStart(10));
+console.log("");
+console.log("每次注册均摊：" + ((full - plain) / Math.max(1, vsNames.length)).toFixed(3) + " ms/工具（vscode 侧）");
+
+rmSync(HOME, { recursive: true, force: true });

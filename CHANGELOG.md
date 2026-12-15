@@ -14,6 +14,83 @@
 
 ---
 
+## [1.1.0] — 2026-12-15
+
+### 一句话
+
+围绕质量+性能做了第一轮带基线的优化：**热路径单次开销从约 57 µs 降到约 8 µs**，扫描去掉逐文件 stat（2000 文件省 121 ms），并把一条长期挂着的假缺口证伪、修好、纳入默认测试集。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ 实测程度 |
+|---|---|---|
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载 96 工具；面板五视图；`npm test` **90/90**；`npm run check` 14 入口；`npm run check:layout` PASS |
+| Windows 11（22631） | — | 全部基线测量与优化在此环境完成 |
+| Node.js | ≥ 22 | 运行时要求 |
+
+### Added
+
+- **`npm run bench`**：热路径基线脚本（`scripts/bench.mjs`）。DSH_HOME 隔离到临时目录，先预热再量，覆盖 `readState` / `bumpStat` / `checkRate` / `digestArgs` / `record` / `recent` / `taintOf` / `flushStats` 与 1000 次并发排队。
+- **`npm run bench:register`**：装载与工具注册基线。实测 37 个工具 0.8 ms、96 个 1.2 ms —— 结论是「注册不是瓶颈」，写进报告避免重复怀疑。
+- **`docs/RESEARCH-PERFORMANCE.md`**：本轮研究报告（基线 / 每项优化的原理与证据 / 剩余缺口 / 复现命令）。
+
+### Changed
+
+- **`readState` 加 250ms stat 冷却窗口**：同进程写会更新 cache，窗口内不再 `statSync`。48.37 µs → **0.39 µs**（124×）。代价：外部进程改 state.json 最多延迟 250ms 生效；面板开关走同进程 `patchState`，不受影响。
+- **`withPending` 合并结果加缓存**：以「基础 state 引用 + pending 版本号」为 key，`bumpStat`/`flushStats` 时失效。64.02 µs → **0.73 µs**（88×）。
+- **`collectFiles` 加 `withBytes` 选项**（默认 false）：不再为每个文件 `statSync` 取字节数，只有 glob 的 details / sort:size 显式要。2000 文件扫描 435 ms → **313 ms**。
+- **`digestArgs` 去掉循环内重复 join**：旧实现每加一个键就 join 一次整段（O(n²)），改为累计长度。3.88 µs → **2.14 µs**；`record` 4.13 → **3.42 µs**。
+- **`record` 的 trifecta 三腿按工具缓存**：同一工具三腿恒定，不必每次重建数组。
+
+### Fixed
+
+- **`density.known-issue` 那条「公共前缀裁剪未生效」是错的**：`dirsVisited=61` 恰好是理论下界 1(packages) + 30(pN) + 30(src)。已把断言改为**精确等于 61**（更少意味着漏找，不是更快），文件改名 `test/density.test.mjs` 并**纳入默认测试集**。
+- **该文件里另外 4 条断言用旧 API**（一直红着，因为文件名不带 `.test` 没进任何集合）：`codec` 返回 `result` 不是 `value`；`regexAction` 早已不是 search+text 接口；`resultAction` 的 release 对未知 id 是**幂等成功**（ok:true + released:false），不是错误。已按当前实现重写。
+
+### Performance
+
+| 📏 操作 | 改前 | 改后 | 倍数 |
+|---|---|---|---|
+| `readState`（命中） | 48.37 µs | **0.39 µs** | 124× |
+| `readState` + pending | 64.02 µs | **0.73 µs** | 88× |
+| `digestArgs` | 3.88 µs | **2.14 µs** | 1.8× |
+| `record` | 4.13 µs | **3.42 µs** | 1.2× |
+| 2000 文件扫描 | 435 ms | **313 ms** | 省 121 ms |
+| **单次工具调用固定开销** | **约 57 µs** | **约 8 µs** | **约 7×** |
+
+### 时间线
+
+| 🕐 时间 | 事件 | 结果 |
+|---|---|---|
+| 2026-12-15 | 建热路径与装载基线 | 发现 `readState` 48 µs 是最大单项 |
+| 2026-12-15 | 修 stat 冷却 + pending 缓存 | 124× / 88× |
+| 2026-12-15 | 修 `digestArgs` O(n²) + legs 缓存 | 1.8× / 1.2× |
+| 2026-12-15 | 扫描 withBytes 惰性化 | 省 121 ms / 2000 文件 |
+| 2026-12-15 | 证伪 density 假缺口并修 4 条旧断言 | 断言 73 → 90 |
+| 2026-12-15 | 出研究报告，标注 6 项剩余缺口 | `docs/RESEARCH-PERFORMANCE.md` |
+
+### 参考溯源
+
+| 📚 参考 | 落地成什么 |
+|---|---|
+| Node.js 性能测量惯例（预热 + 多次取均值） | `scripts/bench.mjs` 的 bench() |
+| 微基准隔离（临时 HOME，避免污染真实状态） | DSH_HOME 指向 mkdtemp |
+| 算法复杂度判据（O(n²) 循环内 join） | `digestArgs` 修复 |
+| 「更快 ≠ 更少访问」的判据 | 密度测试改为精确下界 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 断言 | `npm test` | **90/90** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 布局 | `npm run check:layout` | PASS ✅ |
+| 供应链 | `npm run selfcheck` | 0 问题 ✅ |
+| 基线 | `npm run bench` | 见上表 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.0.0`，或安装 v1.0.0 附件。state.json 格式未变（仍是 version: 1），回退不需要迁移。
 ## [1.0.0] — 2026-12-15
 
 ### 一句话
