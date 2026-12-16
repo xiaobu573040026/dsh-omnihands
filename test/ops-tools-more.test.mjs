@@ -601,6 +601,39 @@ test("ultra_table: RFC4180 引号/CRLF/裸CR/重复表头/列选择/无表头/�
   assert.equal(tableAction({ cwd: sub("t28"), text: "\n\n" }).ok, false);
 });
 
+
+test("ultra_audit/withAudit: query/record/confirm 拒绝/未知 action + 自动审计含异常", async () => {
+  const { auditAction, withAudit, lockAction } = await import("../lib/ops/tools/govern.js");
+  const d = sub("t29");
+  // lockAction 未知 action
+  assert.equal(lockAction({ cwd: d, action: "nope" }).ok, false);
+  // audit: record 无 confirm 拒绝
+  assert.equal(auditAction({ cwd: d, action: "record", tool: "x" }).ok, false);
+  // audit: 未知 action
+  assert.equal(auditAction({ cwd: d, action: "nope" }).ok, false);
+  // query 空库（可能已有其它测试的审计，不断言 count）
+  const q = auditAction({ cwd: d, action: "query" });
+  assert.equal(q.ok, true);
+  assert.ok(Array.isArray(q.entries));
+  // record 带 confirm
+  const rec = auditAction({ cwd: d, action: "record", tool: "unit-test", path: "a.txt", confirm: true });
+  assert.equal(rec.ok, true);
+  const q2 = auditAction({ cwd: d, action: "query", tool: "unit-test" });
+  assert.ok(q2.count >= 1);
+  // withAudit：写工具自动记账；非写工具不记账；fn 抛错被兜住
+  const wrapped = withAudit("ultra_db", async (p) => ({ ok: true, v: p.x }));
+  const wr = await wrapped({ x: 1, db: "a.db", cwd: d });
+  assert.equal(wr.ok, true);
+  const q3 = auditAction({ cwd: d, action: "query", tool: "ultra_db" });
+  assert.ok(q3.count >= 1);
+  const boom = withAudit("ultra_regex", async () => { throw new Error("boom"); });
+  const br = await boom({ path: "a.txt", cwd: d });
+  assert.equal(br.ok, false);
+  assert.match(String(br.reason), /boom/);
+  const plain = withAudit("ultra_stat", async () => ({ ok: true }));
+  assert.equal((await plain({ cwd: d })).ok, true);
+});
+
 test("ultra_encoding: 编码/EOL/BOM 判定 + 预览与 confirm + utf16le + 工作区外拒绝", async () => {
   const { encodingAction } = await import("../lib/ops/tools/encoding.js");
   const d = sub("t27");

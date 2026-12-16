@@ -1367,3 +1367,15 @@ list（put 后在列、bytes 数值）；过期 ttlMs 0 → page 拒且 reason �
 而非在共享负载机器上卡绝对时间（除非做隔离 benchmark）。性能数字继续留在 RESEARCH 第 50/52 节作为观测记录。
 
 **结果**：154/154；行 82.71 → **83.09**，函数 79.33 → **79.64**，分支 65.29 → **66.41**。
+
+---
+
+## 六十四、`govern.js` 分支 41.67%：auditAction / withAudit 补主集（1.17.36）
+
+**基线**：`govern.js` 行 78.57% / 分支 41.67%，auditAction 与 withAudit 在 legacy second.test.mjs，不计入主集。延续测试归属方向（第 60/61 节）。
+
+**测试**：lockAction 未知 action；auditAction record 无 confirm 拒绝 / 未知 action / query 返回 entries / record confirm 命中；
+withAudit 包 ultra_db 自动记账 / 包 ultra_regex 抛错兜住 ok:false+reason / 包 ultra_stat 非写工具正常返回。
+
+**结果**：155/155；行 83.09 → **83.21**，分支 66.41 → **66.65**（函数持平 79.64）。
+**观察**：分支收益逐版递减（codec +0.6、encoding +1.6、table +0.8、govern +0.24）—— 「legacy 补主集」这条线索接近枯竭，下一版应换新维度。

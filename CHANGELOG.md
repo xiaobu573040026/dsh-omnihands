@@ -14,6 +14,33 @@
 
 ---
 
+## [1.17.36] — 2026-12-16
+
+### 一句话
+
+`govern.js` 分支 41.67%（auditAction / withAudit 全在 legacy）→ 补 1 条主集测试：query/record/confirm 拒绝/未知 action + withAudit 自动记账/异常兜住/非写工具不记账。155/155，分支 66.41→66.65%。
+
+### 缺口
+- `govern.js`：`auditAction`（query/record）与 `withAudit`（写工具自动审计、`catch` 兜异常、非写工具跳过）在主集未直接测；legacy second.test.mjs 有但不计入。延续测试归属方向。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 155 断言：lockAction 未知 action；auditAction record 无 confirm 拒绝 / 未知 action / query 返回 entries / record confirm 后 query 命中；
+  withAudit 包 ultra_db → 自动记一笔 ultra_db 审计 / 包 ultra_regex 抛错 → 兜住 ok:false 且 reason 含 boom / 包 ultra_stat（非写工具）→ 正常返回。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **155/155**（+1）|
+| `npm run test:coverage` | 行 83.21% / 函数 79.64% / 分支 66.65%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.35`
+
+---
+
 ## [1.17.35] — 2026-12-16
 
 ### 一句话
