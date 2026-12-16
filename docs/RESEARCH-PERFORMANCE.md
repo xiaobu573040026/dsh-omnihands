@@ -7,7 +7,7 @@
 
 | 🧪 项 | 📏 值 |
 |---|---|
-| DSH | 0.3.0-rc.2（npm latest） |
+| DSH | 0.3.0-rc.3（npm latest） |
 | OS | Windows 11 22631 |
 | Node | ≥ 22 |
 | 工具数 | 96（37 本地 + 59 编辑器） |
@@ -1677,3 +1677,28 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 证伪：删 content-type 校验 → CSRF 测试 FAIL → 还原 PASS。
 
 **教训**：安全修复不一定要加新机制（Origin 检查有误伤风险）；「接口本来的契约（JSON）」本身就能当防御。
+
+---
+
+## 八十、DSH 0.3.0-rc.3 适配 + vscode 门控顺序（1.17.53）
+
+**触发**：用户报告 DSH 客户端又升级了。查证（仪器可复现）：
+- 客户端安装目录改名为 `DeepSeekRuntime`（16 字符，含空格）；旧 `DeepSeekRuntime`；
+- `resources/app.asar` 里 `dsh/package.json` = **0.3.0-rc.3**；npm `latest` 同步为 0.3.0-rc.3（2026-12-16T08:47Z 发布，上一版 rc.2 = 2026-12-14）；
+- 伴随包：dsh-tools 0.3.0-rc.3、dsh-client-ui-slots 0.3.0-rc.3、cordis 4.2.1。
+
+**适配方法（不猜，逐文件对比 npm tarball）**：
+1. `@deepseek-ai/dsh` 的 rc.2 → rc.3 `.js/.ts/.json` 差异 **0**（只改了 docs/升级指南）；
+2. `dsh-tools` 仅 README 措辞变化（`register`、pipeline 代码一致）；`dsh-client-ui-slots` 字节完全相同；
+3. 事件契约：`dsh-tools/src/events.ts` 的 `tools/pre-execute` / `tools/execute` / `tools/post-execute` / `tools/result` 全在 → 插件挂的 post-execute 仍有效；
+4. 运行时实测：`ultra_stat` 可调用；`/api/omnihands/state` 返回 **401**（=路由已注册，401 来自宿主鉴权）而非 404 → webServer 接缝未断；
+5. 结论：**API 面无破坏**；`engines.dsh >=0.2.2-rc.3 <0.4.0-0` 已覆盖，无需改声明；只更新文档版本声明（README 新增 rc.3 实测行、npm latest、ABOUT/RESEARCH/description）。
+
+**顺带修复（同轮，1.17.53）：vscode_* 门控顺序**
+- 原顺序：readState → 判 vscode.enabled → resolveBase → **await ensureVscodeWorkspace** → 判 group/disabledTools → 限流 → callTool；
+- 后果：已禁用的组/工具仍会先 `bridge.setWorkspace`（切工作区，VS Code 未启动时可能触发拉起）——「关闭」不彻底；
+- 改：把 group / disabledTools / 限流判定前移到 ensure 之前，与 opsTool「先判 disabled 再干活」一致；
+- 新测试：被禁用的工具/组 → `tool-disabled` 且 setWorkspace=0、callTool=0；证伪：还原旧顺序 → FAIL（83/84），新顺序 → 84/84；
+- 回归：167/167、legacy 155/155、覆盖率 行 83.74 / 函数 80.88 / 分支 66.72（均↑）。
+
+**教训**：适配先证伪「有没有真变化」——三包逐文件比较的 0 差异，比「看起来应该兼容」值钱；「禁用」类门控要在任何副作用之前。

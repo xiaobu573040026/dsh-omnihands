@@ -1184,3 +1184,53 @@ test("vscode 不同 base 并发：setWorkspace 不并发（切 workspace 串行�
   ]);
   assert.ok(maxWs <= 1, "setWorkspace 不得并发，实际最大并发 " + maxWs);
 });
+
+// 1.17.53：vscode 门控必须在 ensureVscodeWorkspace 之前 —— 被禁用的组/工具不应切 workspace
+test("vscode 被禁用的组/工具：不触发 setWorkspace、不调用桥执行（1.17.53 门控顺序）", async () => {
+  const defs = new Map();
+  let ws = 0, calls = 0;
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "d", description: "d", inputSchema: { type: "object" } }],
+    status: () => ({ state: "connected" }),
+    connect: async () => ({ state: "connected" }),
+    callTool: async () => { calls++; return { ok: true }; },
+    setWorkspace: async () => { ws++; return "ok"; },
+    restart: async () => ({ state: "connected" }),
+    refreshTools: async () => [],
+  };
+  const wd = { get: () => "C:/wa" };
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); },
+    get: (k) => (k === "workingDirectory" ? wd : undefined),
+    on() {},
+  };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("vscode_get_diagnostics");
+  assert.ok(tool, "vscode 工具应已注册");
+
+  // 1) 工具被单独禁用
+  patchState((d) => { d.vscode = d.vscode || {}; d.vscode.disabledTools = { ...(d.vscode.disabledTools || {}), get_diagnostics: false }; });
+  try {
+    const r = await tool.execute({}, { agent: { session: { id: "A" } } });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "tool-disabled", "被禁用的工具应返回 tool-disabled");
+    assert.equal(ws, 0, "被禁用的工具不得触发 setWorkspace（否则会切 workspace / 拉 VS Code）");
+    assert.equal(calls, 0, "被禁用的工具不得调用桥执行");
+  } finally {
+    patchState((d) => { if (d.vscode && d.vscode.disabledTools) delete d.vscode.disabledTools.get_diagnostics; });
+  }
+
+  // 2) 所在组被禁用（sense）
+  patchState((d) => { d.vscode = d.vscode || {}; d.vscode.groups = { ...(d.vscode.groups || {}), sense: false }; });
+  try {
+    const r = await tool.execute({}, { agent: { session: { id: "A" } } });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "tool-disabled", "被禁用的组应返回 tool-disabled");
+    assert.equal(ws, 0, "被禁用的组不得触发 setWorkspace");
+    assert.equal(calls, 0, "被禁用的组不得调用桥执行");
+  } finally {
+    patchState((d) => { if (d.vscode && d.vscode.groups) delete d.vscode.groups.sense; });
+  }
+});

@@ -14,6 +14,43 @@
 
 ---
 
+## [1.17.53] — 2026-12-17
+
+### 一句话
+
+适配 DSH 0.3.0-rc.3（宿主 API 与 rc.2 零差异，实测通过）；顺带修掉 vscode_* 门控顺序（被禁用的组/工具仍会先切 workspace）。167/167。
+
+### DSH 0.3.0-rc.3 适配（1.17.53）
+
+- 版本面：`@deepseek-ai/dsh` npm `latest` = 0.3.0-rc.3（2026-12-16 发布）；客户端安装目录改名 `DeepSeekRuntime`（含空格，旧为 `DeepSeekRuntime`）；
+- API 面（npm tarball 对 rc.2 / rc.3 逐文件对比）：`@deepseek-ai/dsh` 的 `.js/.ts/.json` 代码差异 0（仅 docs 变化）；`dsh-tools` 仅 README 措辞变化；`dsh-client-ui-slots` 字节完全相同；
+- 事件面：`dsh-tools/src/events.ts` 的 `tools/pre-execute` / `tools/execute` / `tools/post-execute` / `tools/result` 全部保留；
+- 实测：插件装载（OPS 37/37、面板路由 10 条）；`ultra_stat` 可调用；`/api/omnihands/state` 返回 401（路由已注册，401 是宿主鉴权层）→ 宿主接缝未断；
+- 声明：`engines.dsh >=0.2.2-rc.3 <0.4.0-0` 已覆盖 0.3.0-rc.3，不改；README 实测表新增 rc.3 行（保留 rc.2 行历史），npm latest 说明与 ABOUT / RESEARCH / package.json description 同步为 rc.3。
+
+### 顺带修复：vscode_* 门控顺序（1.17.53）
+
+- 缺口：`vscodeTool.execute` 先 `await ensureVscodeWorkspace(base)`（→ bridge.setWorkspace，可能切工作区/拉起 VS Code），之后再判 groups/disabledTools/限流 —— 被禁用的工具也会先动一次桥；
+- 修复：把 group / disabledTools / 限流判定前移到 ensure 之前（与 opsTool「先判 disabled 再干活」一致）；
+- 新增回归测试：被禁用的工具/组返回 `tool-disabled` 且 `setWorkspace` 次数 = 0、`callTool` 次数 = 0；
+- 证伪：恢复旧顺序 → 该测试 FAIL（83/84）；还原 → 84/84。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 167/167（166 + 1 新测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 83.74 / 函数 80.88 / 分支 66.72（较基线↑）|
+| 证伪（门控顺序） | 旧顺序 → 新测试 FAIL；新顺序 → PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.52`；本地 `.tmp-index.bak-1.17.52` 可还原。
+
+---
+
 ## [1.17.52] — 2026-12-17
 
 ### 一句话
