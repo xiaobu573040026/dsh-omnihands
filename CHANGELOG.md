@@ -14,6 +14,35 @@
 
 ---
 
+## [1.17.48] — 2026-12-16
+
+### 一句话
+
+四维度只读审查后修复：①我引入的轮询自激回归（33~66次/秒）②乐观更新误点亮所有组③state 原型污染防护④测试断言漏洞。163/163，全量回归对比基线无回退。
+
+### 修复清单
+
+1. **【回归】自适应轮询自激（我引入的）**：1.17.47 的 useEffect 依赖 [reload,snapshot]，reload 内 setSnapshot → 每次请求都重跑 effect 立刻再 reload，实测 33~66 次/秒（期望 1 次/秒）。改为 effect 依赖 [reload] + snapshotRef 读最新值 + alive 标志防孤儿定时器。
+2. **乐观更新**：toggleTool 打开单工具时把所有组点亮（改只点亮目标父组）；toggleGroup 把组内被单独关闭的工具也点亮（改只改组开关）。
+3. **安全**：state.js merge 忽略 __proto__/constructor/prototype（与 structured.js:87 同款防护），防恶意 state.json/setUi.patch 污染状态对象原型。
+4. **测试**：样式断言 <=1 改 ===1（防样式全丢无门禁）；挂载补读语言测试改为 runEffects 真实触发（原 mock 不执行 effect，测试名不副实）。
+5. **清理**：bridge.js 删除未使用的 os/path import。
+
+### 验证（回归防护）
+- 改动前基线：162/162、行 83.32、函数 79.64；改动后：163/163、行 83.33、函数 79.79 —— **所有稳定判据未下降**。
+- 轮询修复：注入 [reload,snapshot] 回归 → 测试 FAIL；还原 → PASS。
+- merge 防护：删防护行 → 测试 FAIL；还原 → PASS。
+- 5 关门禁全过 exit 0；check:layout RESULT=PASS。
+
+### 已知限制（本轮不动，避免行为变更）
+- ultra_audit 的 action=record 会写审计文件但仍标只读/并行；audit 是 append 且需 confirm，实际影响低，移除会破坏既有 19 只读断言，故记录不改。
+- applyOps 未严格校验 enabled 类型、guard 拒绝计数语义、跨进程 patchState 无锁：均为防御增强，改动有行为风险，记录待评估。
+
+### 回退
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.47`；本地 .tmp-*.bak-1.17.47 可还原各文件。
+
+---
+
 ## [1.17.47] — 2026-12-16
 
 ### 一句话

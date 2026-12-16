@@ -30,7 +30,9 @@ function mountClient(opts = {}) {
       if (!(i in hooks.slots)) hooks.slots[i] = typeof initial === "function" ? initial() : initial;
       return [hooks.slots[i], () => {}];
     },
-    useEffect: () => {},
+    // 默认不跑 effect（保持既有测试稳定）；opts.runEffects 时立即执行一次，
+    // 让「挂载补读宿主语言」这类契约能被真正测到（1.17.48）。
+    useEffect: (fn) => { if (opts.runEffects) { try { fn(); } catch {} } },
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useRef: (v) => ({ current: v === undefined ? null : v }),
@@ -114,7 +116,7 @@ test("客户端的顶端导出仍然是 apply + inject（Loader 契约）", () =
 
 test("样式只注入一次，且带插件标记（HMR/重载时不会叠加）", () => {
   const { styles } = mountClient();
-  assert.ok(styles.length <= 1, "多次注入 style 标签会叠加样式");
+  assert.equal(styles.length, 1, "样式必须恰好注入一次（0 次=样式全丢，>1 次=叠加）");
 });
 
 
@@ -161,25 +163,28 @@ test("client.js 与 client.src.js 同步（build 结果逐字节一致）", () =
 });
 
 // 2026-12-16 v1.17.46 回归：两个「点了没反应」故障
-test("i18n：syncLocaleFromHost 在面板挂载时补读宿主语言（修复重启/HMR 偶发英文）", () => {
-  let cur = "zh-CN";
-  const m = mountClient({ locale: { getLocale: () => cur } });
-  assert.equal(m.built.__i18n.T("总览"), "总览");
+test("i18n：面板挂载时补读宿主语言并锁中文（runEffects 真实触发，1.17.48）", () => {
+  // mountClient 默认不跑 useEffect（保持其它测试稳定）；这里显式 runEffects，
+  // 让 client.js 里挂载时那次 syncLocaleFromHost() 真的执行 —— 否则测的只是「函数可手调」。
+  const m = mountClient({ locale: { getLocale: () => "en-US" }, runEffects: true });
   assert.equal(typeof m.built.__i18n.syncLocaleFromHost, "function", "syncLocaleFromHost 未暴露");
-  // 中文插件：宿主语言是 en 时，主动同步也应保持中文（1.17.47 锁中文）
-  cur = "en-US";
-  m.built.__i18n.syncLocaleFromHost();
-  assert.equal(m.built.__i18n.T("总览"), "总览", "补读宿主英文也不该切走中文");
-  // 反向：宿主切回中文，同步后恢复中文
-  cur = "zh-CN";
+  assert.equal(m.built.__i18n.T("总览"), "总览", "宿主是英文，挂载补读后仍须中文");
+  // 手动再触发一次也保持中文（幂等）
   m.built.__i18n.syncLocaleFromHost();
   assert.equal(m.built.__i18n.T("总览"), "总览");
 });
 
-test("首屏加载慢修复：桥未连上时 1s 快速轮询，连上后回落 15s（1.17.47）", () => {
+test("自适应轮询不自激：effect 不依赖 snapshot（1.17.48 回归防护）", () => {
   const src = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
   assert.match(src, /const delay = done \? 15000 : 1000/, "缺少自适应轮询间隔");
   assert.match(src, /counts\.total >= 96/, "应以工具总数判断是否已连上编辑器桥");
+  // 回归防护：effect 依赖数组绝不能含 snapshot —— 否则 reload→setSnapshot→重跑 effect
+  // →立刻再 reload，实测 33~66 次/秒（期望 1 次/秒），1.17.47 引入、1.17.48 修复。
+  assert.match(src, /void reload\(\)\.then\(schedule, schedule\)/, "首屏拉取后应由 schedule 驱动，不在 effect 体内裸调");
+  assert.match(src, /\}, \[reload\]\);/, "轮询 effect 必须只依赖 [reload]");
+  assert.ok(!/setTimeout[\s\S]{0,300}\[reload, snapshot\]/.test(src), "轮询 effect 不得依赖 snapshot（会自激）");
+  assert.match(src, /snapshotRef\.current = snapshot/, "必须用 ref 读最新 snapshot");
+  assert.match(src, /if \(!alive\) return/, "必须有 alive 标志阻止孤儿定时器");
 });
 
 test("后端 setVscodeGroup 启用时显式写 true，不用 delete（修复开关保存无效 1.17.47）", () => {

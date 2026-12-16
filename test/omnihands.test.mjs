@@ -833,6 +833,29 @@ test("patchState 不会把尚未落盘的统计增量覆盖丢", () => {
   assert.ok((raw.stats.bench_patch?.calls ?? 0) >= 1, "patchState 写盘前应先 flushStats，否则 stats 增量被覆盖");
 });
 
+test("merge 忽略 __proto__/constructor/prototype 恶意键（1.17.48 原型污染防护）", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-proto-"));
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const stateJs = path.join(root, "lib", "state.js");
+  const payloadText = '{"__proto__":{"polluted":"yes"},"vscode":{"groups":{"collaborate":true}}}';
+  const p = path.join(home, "probe.cjs");
+  fs.writeFileSync(p, [
+    "const fs=require('fs'),path=require('path'),os=require('os');",
+    "process.env.DSH_HOME=" + JSON.stringify(home) + ";",
+    "const s=require(" + JSON.stringify(stateJs) + ");",
+    "fs.mkdirSync(s.STATE_DIR, { recursive: true });",
+    "fs.writeFileSync(s.STATE_PATH, " + JSON.stringify(payloadText) + ");",
+    "const st=s.readState();",
+    "process.stdout.write(JSON.stringify({polluted:st.polluted, protoPolluted:(Object.getPrototypeOf(st)||{}).polluted, keys:Object.keys(st.vscode.groups||{})}));",
+  ].join("\n"));
+  try {
+    const r = JSON.parse(execFileSync(process.execPath, [p], { encoding: "utf8" }));
+    assert.equal(r.polluted, undefined, "恶意键不得污染状态对象");
+    assert.equal(r.protoPolluted, undefined, "状态对象原型不得被污染");
+    assert.equal(r.keys.includes("collaborate"), true, "正常键仍须保留");
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test("协同组打开必须显式写 true：删键会被默认 false 补回（1.17.47）", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-group-on-"));
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
