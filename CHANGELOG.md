@@ -14,6 +14,36 @@
 
 ---
 
+## [1.17.28] — 2026-12-16
+
+### 一句话
+
+`structured.js` 76.83% / 分支 45.26% → 补 1 条针对导出函数的边界测试：parsePointer 非法索引/未闭合、pointerGet 通配、pointerSet 原型链污染防护、parseCsv。149/149，分支 61.32→62.03%。
+
+### 缺口
+- `structured.js`：现有测试走 structuredAction（validate/get/set/convert），但 parsePointer/pointerGet/pointerSet/parseCsv 的边界直接调用从未测 —— 原型链污染防护是安全相关，必须证真。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 149 断言：
+  - parsePointer：`$.a.b[0].c`→[a,b,0,c]、`.a[*]`→[a,*]、空串→[]、未闭合 `[` 抛、非整数索引 x/-1 抛；
+  - pointerGet：普通取值、`*` 通配数组/对象、越界→null、索引段作用于非数组→null；
+  - pointerSet：空路径返值、自动建中间层、`__proto__`/`constructor`/`*` 拒绝；
+  - parseCsv：表头+行。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **149/149**（+1）|
+| `npm run test:coverage` | 行 81.91% / 函数 78.69% / 分支 62.03%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.27`
+
+---
+
 ## [1.17.27] — 2026-12-16
 
 ### 一句话

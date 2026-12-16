@@ -778,3 +778,28 @@ test("ultra_result: fields 投影 / page 字节预算 / list / prune / 过期 / 
   assert.equal(rel.ok, true);
   assert.equal(rel.released, false);
 });
+
+test("ultra_json: parsePointer / pointerGet / pointerSet 边界（非法索引 / 通配 / 原型污染）", async () => {
+  const { parsePointer, pointerGet, pointerSet, parseCsv } = await import("../lib/ops/tools/structured.js");
+  assert.deepEqual(parsePointer("$.a.b[0].c"), ["a", "b", 0, "c"]);
+  assert.deepEqual(parsePointer(".a[*]"), ["a", "*"]);
+  assert.deepEqual(parsePointer(""), []);
+  assert.throws(() => parsePointer("a[1"), /没有闭合/);
+  assert.throws(() => parsePointer("a[x]"), /非负整数/);
+  assert.throws(() => parsePointer("a[-1]"), /非负整数/);
+  const data = { a: [{ v: 1 }, { v: 2 }], b: { x: 9 } };
+  assert.equal(pointerGet(data, ["a", 1, "v"]), 2);
+  assert.deepEqual(pointerGet(data, ["a", "*", "v"]), [1, 2]);
+  assert.deepEqual(pointerGet(data, ["b", "*"]), { x: 9 });
+  assert.equal(pointerGet(data, ["a", 99, "v"]), null);
+  assert.equal(pointerGet(data, ["a", "v"]), null, "数字索引段作用于非数组 → null");
+  assert.deepEqual(pointerSet({}, [], 5), 5, "空路径直接返值");
+  const t = pointerSet({}, ["a", 0, "v"], 7);
+  assert.equal(t.a[0].v, 7);
+  assert.throws(() => pointerSet({}, ["__proto__", "x"], 1), /原型链/);
+  assert.throws(() => pointerSet({}, ["constructor"], 1), /原型链/);
+  assert.throws(() => pointerSet({}, ["a", "*", "v"], 1), /\*/);
+  const csv = parseCsv("a,b\n1,2\n3,4\n");
+  assert.equal(csv.length, 3);
+  assert.deepEqual(csv[0], ["a", "b"]);
+});
