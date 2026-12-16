@@ -1166,3 +1166,25 @@ tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍 source=cim 且返�
 **结论**：CIM 是本机唯一能同时给 pid/ppid/name 的可用来源，3.1s 是它的地板；tree 上已无可继续优化的空间。
 
 **结果**：146/146；行 80.76% / 函数 77.10% / 分支 60.90%。
+
+---
+
+## 五十二、并发响应验证：`ultra_proc` 提速在并行批次下的收益（1.17.23 附带）
+
+**方法**：模拟 agent loop 的并行批次，测 `Promise.all` 墙钟时间。
+
+| 场景 | 修复前估算 | 修复后实测 |
+|---|---|---|
+| 并发 6×port（1~6）| 6×~6s ≈ 36~42s（旧路径）| **2437ms**，allOk=true，全部 backend=netstat |
+| 并发 4 混合（list/port/find/tree）| — | **4747ms**，allOk=true |
+
+**结论**：port 的 netstat 快路径在并发下同样有效——6 个并发 port 查询总墙钟 2.4s，
+平均分摊 ~0.4s/个（低于串行的 1.1~1.8s，因为 netstat 查询重叠）。
+这解释了为什么修复后全量 `npm test` 不再出现 ultra_proc 68s 偶发失败。
+
+**排除的候选**：
+- `encodingAction.inspect` 同步遍历 183 文件阻塞事件循环 80~167ms（setInterval 10ms 实际 0 tick）——
+  但 encoding 是低频只读工具，且完整 async 化要重写 collect/inspectFile/convert 全链路，
+  按最小改动原则（AGENTS.md B4）暂不改，记为已知问题；
+- `wmic` 在本机 ok:false（已弃用），tree 无法用它拿 ppid；
+- `globgrep.grepAction` 已用 collectFilesAsync，无同步遍历缺口。

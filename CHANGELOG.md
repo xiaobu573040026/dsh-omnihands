@@ -14,6 +14,31 @@
 
 ---
 
+## [1.17.24] — 2026-12-16
+
+### 一句话
+
+门槛 78 / 73 → **79 / 75**（实测行 80.76% / 函数 77.10%）；同步 1.17.23 后补写的并发验证研究（RESEARCH 第 52 节）。测试未变，146/146。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=78` → `=79`、`--test-coverage-functions=73` → `=75`；description 文案同步。
+- `README.md`：覆盖率门禁文案「阈值 79 / 75」；分支实测 60.91%。
+- `docs/RESEARCH-PERFORMANCE.md`：第 52 节并发响应验证（并发 6×port 仅 2437ms，排除 encoding/wmic/globgrep 候选）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | **146/146**，exit 0；行 80.76% / 函数 77.10% / 分支 60.91% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.23`
+
+---
+
 ## [1.17.23] — 2026-12-16
 
 ### 一句话
