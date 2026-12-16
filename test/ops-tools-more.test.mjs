@@ -467,6 +467,35 @@ test("ultra_sh: script + background → list → wait → logs → kill 全流�
   assert.equal((await shAction({ action: "run", cwd: d })).ok, false);
 });
 
+test("ultra_sh prune: 清理过期作业元数据但不碰运行中的作业", async () => {
+  const { shAction } = await import("../lib/ops/tools/sh.js");
+  const d = sub("t25");
+  const dir = path.join(d, ".ops-ultra", "runs");
+  const mk = (id, pid, startedAt) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const meta = { id, pid, startedAt, logFile: path.join(dir, id + ".log") };
+    fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify(meta));
+    fs.writeFileSync(path.join(dir, id + ".log"), "x".repeat(100));
+    fs.writeFileSync(path.join(dir, id + ".err.log"), "");
+  };
+  // 用 ESM 兼容写法代替 require
+  const oldId = "run-old-" + Date.now(), liveId = "run-live-" + Date.now();
+  mk(oldId, 99999999, new Date(Date.now() - 2 * 86400000).toISOString());
+  // 运行中作业用本进程 pid
+  mk(liveId, process.pid, new Date(Date.now() - 2 * 86400000).toISOString());
+  assert.equal((await shAction({ action: "list", cwd: d })).count, 2);
+  const pr = await shAction({ action: "prune", cwd: d, maxAgeMs: 3600000 });
+  assert.equal(pr.ok, true, JSON.stringify(pr).slice(0, 200));
+  assert.equal(pr.pruned, 1, "只清 1 个已结束的旧作业");
+  assert.equal(pr.skippedRunning, 1, "运行中的作业应被跳过");
+  assert.ok(pr.freedBytes >= 100);
+  assert.equal(fs.existsSync(path.join(dir, oldId + ".json")), false);
+  assert.equal(fs.existsSync(path.join(dir, liveId + ".json")), true);
+  // 0 年龄上限：连刚结束的作业也清
+  const pr2 = await shAction({ action: "prune", cwd: d, maxAgeMs: 0 });
+  assert.equal(pr2.ok, true);
+});
+
 test("ultra_sh: 超时被终止（timedOut）", async () => {
   const { shAction } = await import("../lib/ops/tools/sh.js");
   const d = sub("t18");

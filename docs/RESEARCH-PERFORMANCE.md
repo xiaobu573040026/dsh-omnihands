@@ -1267,3 +1267,19 @@ list（put 后在列、bytes 数值）；过期 ttlMs 0 → page 拒且 reason �
 覆盖率从 79.41 → 81.91 行 / 74.65 → 78.69 函数）。剩余三类缺口均为「可测面有限」或
 「改动风险>收益」，符合「直到再也找不到（可安全修复的）缺口」的收敛条件。
 后续若继续，方向应转向真宿主端实测（Settings→Language 英文）或新功能，而非继续刷覆盖率。
+
+---
+
+## 五十八、`ultra_sh` 新增 prune：后台作业元数据的资源清理（1.17.30）
+
+**基线（可复现）**：`.ops-ultra/runs/` 里 12/13 08:48 的作业（`run-mxl4kkbq-*`）到 12/16 仍在，共 6 个文件（.json/.log/.err.log ×2）。
+每次 `background:true` 永久留 3~4 个文件，无清理路径。对比 `ultra_result` 既有 `prune` 又在 put 写路径顺带清理。
+
+**修复（MINOR，新增 action）**：`action:"prune"` —— 遍历 .json 元数据，
+`alive(pid)` 为真跳过（skippedRunning），启动年龄 ≥ `maxAgeMs`（默认 1h）的删除三件套 + scriptPath；
+返回 `{pruned, skippedRunning, freedBytes, maxAgeMs}`。工具定义（description/enum/maxAgeMs）与未知 action 提示语同步。
+
+**证伪验证**：造 1 个 2 天前结束的作业 + 1 个 2 天前启动但 pid=本进程的作业 → prune 只清前者
+（pruned=1, skippedRunning=1, 后者文件仍在）；复现脚本实测 freedBytes=320、list 1→0。
+
+**结果**：150/150；行 81.97% / 函数 78.72% / 分支 61.99%。这是战略复检后又挖出的真实资源缺口 —— 说明「收敛」只是阶段性的，继续挖仍有产出。

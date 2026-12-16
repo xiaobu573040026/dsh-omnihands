@@ -14,6 +14,38 @@
 
 ---
 
+## [1.17.30] — 2026-12-16
+
+### 一句话
+
+新功能（MINOR）：`ultra_sh` 新增 `action:"prune"` —— 清理已结束且超过 `maxAgeMs`（默认 1h）的后台作业元数据（.json/.log/.err.log/脚本），不碰运行中的作业。此前无任何清理机制，实测 12/13 的作业到 12/16 仍在。150/150。
+
+### 缺口（可复现基线）
+
+- `.ops-ultra/runs/` 无清理：`run-mxl4kkbq-*`（12/13 08:48）到 12/16 仍留 6 个文件；每次 background:true 永久留 3~4 个文件。
+- 对比 `ultra_result` 有 `prune` + put 写路径顺带清理，`ultra_sh` 完全没有。
+
+### Added（MINOR：新增 action）
+
+- `lib/ops/tools/sh.js`：新增 `action:"prune"` 分支 —— 遍历 `.json` 元数据，`alive(pid)` 为真的跳过（计 `skippedRunning`），启动年龄 ≥ `maxAgeMs` 的删除三件套 + scriptPath；返回 `{pruned, skippedRunning, freedBytes, maxAgeMs}`。
+  - `lib/ops/tools/defs-extra.js`：ultra_sh description / action enum 加 `prune`，新增 `maxAgeMs` 参数；未知 action 提示语同步。
+- `test/ops-tools-more.test.mjs`：+1 条 → 150 断言：造 1 个 2 天前结束的作业 + 1 个 2 天前启动但 pid=本进程的作业 → prune 只清前者（pruned=1, skippedRunning=1, freedBytes≥100），后者文件仍在；maxAgeMs=0 边界。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **150/150**（+1）|
+| `npm run test:coverage` | 行 81.97% / 函数 78.72% / 分支 62.02%（阈值 80 / 77）|
+| prune 实测（复现脚本）| pruned=1, freedBytes=320, list 1→0 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.29`
+
+---
+
 ## [1.17.29] — 2026-12-16
 
 ### 一句话
