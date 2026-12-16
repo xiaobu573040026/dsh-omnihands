@@ -1089,3 +1089,22 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 这是测试对环境的依赖，不是代码缺陷。
 
 **结果**：142/142；行 79.41 → **79.97**，函数 75.43 → **76.84**，分支 58.84 → **59.17**。
+
+---
+
+## 四十九、`replace.js` 73.91% / `regex.js` 75.19%：替换与正则分支主集测试（1.17.21）
+
+**基线**：1.17.20 逐文件覆盖率 — `replace.js` 行 73.91% / 函数 71.43%；`regex.js` 行 75.19% / 函数 90.91%。
+
+**测试**：
+- `ultra_replace`：缺 pattern 拒；非法正则拒；字面量 dryRun（mode literal / replacements 3 / wrote false）；
+  maxReplacements:1 → truncated；regex 模式 `f(o+)` → replacements 3；
+  GB18030 文件 → failures 含 GB18030；allowReencode:true + dryRun:false → ok:true；
+- `ultra_regex`：缺 pattern 拒；非法正则拒；confirm 无 replacement 拒；空 replacement 拒；
+  搜索命中（line 1、mode preview）；替换写盘（mode write、文件含 ALPHA）。
+
+**观察（flaky）**：本轮第一次全量 `npm test` 时 `ultra_proc` 用例耗时 68s 后失败（143/144）；
+单独跑该文件 31/31 通过；重跑全量 144/144 通过 → 判为 6 个测试文件并行时系统负载导致的偶发（非本轮引入）。
+已知问题记录在此，未改代码。
+
+**结果**：144/144；行 79.97 → **80.78**，函数 76.84 → **77.03**，分支 59.17 → **60.68**。

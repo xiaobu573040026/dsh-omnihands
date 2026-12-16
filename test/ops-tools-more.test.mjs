@@ -618,3 +618,47 @@ test("net: filterPorts / portList / portProbe（本地回环 server）；tls: dn
   if (nf.ok === false) assert.match(String(nf.reason), /ENOTFOUND/);
   else assert.ok(Array.isArray(nf.a) || Array.isArray(nf.lookup));
 });
+
+test("ultra_replace: 缺 pattern / 非法正则 / 字面量+正则 / 截断 / GB18030 拒绝与 allowReencode", async () => {
+  const { replaceAction } = await import("../lib/ops/tools/replace.js");
+  const d = sub("t21");
+  fs.writeFileSync(path.join(d, "a.txt"), "foo foo foo");
+  assert.equal((await replaceAction({ cwd: d })).ok, false);
+  assert.equal((await replaceAction({ cwd: d, pattern: "(", regex: true })).ok, false);
+  const dry = await replaceAction({ cwd: d, pattern: "foo", replacement: "BAR" });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.mode, "literal");
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.replacements, 3);
+  assert.equal(dry.wrote, false);
+  const trunc = await replaceAction({ cwd: d, pattern: "foo", replacement: "BAR", maxReplacements: 1 });
+  assert.equal(trunc.truncated, true);
+  const rx = await replaceAction({ cwd: d, pattern: "f(o+)", replacement: "X", regex: true });
+  assert.equal(rx.mode, "regex");
+  assert.equal(rx.replacements, 3);
+  fs.writeFileSync(path.join(d, "gb.txt"), Buffer.from([0xd6, 0xd0, 0xce, 0xc4]));
+  const gb = await replaceAction({ cwd: d, pattern: "x", replacement: "y", glob: "gb.txt" });
+  assert.equal(gb.ok, false);
+  assert.match(JSON.stringify(gb.failures), /GB18030/);
+  const gb2 = await replaceAction({ cwd: d, pattern: "\u4e2d\u6587", replacement: "x", glob: "gb.txt", allowReencode: true, dryRun: false });
+  assert.equal(gb2.ok, true, JSON.stringify(gb2).slice(0, 300));
+});
+
+test("ultra_regex: 缺 pattern / 非法正则 / confirm 无 replacement / 空 replacement / 搜索 / 替换", async () => {
+  const { regexAction } = await import("../lib/ops/tools/regex.js");
+  const d = sub("t22");
+  fs.writeFileSync(path.join(d, "r.txt"), "line1 alpha\nline2 beta\n");
+  assert.equal((await regexAction({ cwd: d })).ok, false);
+  assert.equal((await regexAction({ cwd: d, pattern: "(", confirm: false })).ok, false);
+  assert.equal((await regexAction({ cwd: d, pattern: "alpha", confirm: true })).ok, false);
+  assert.equal((await regexAction({ cwd: d, pattern: "alpha", replacement: "" })).ok, false);
+  const hit = await regexAction({ cwd: d, pattern: "alpha", path: "r.txt" });
+  assert.equal(hit.ok, true);
+  assert.equal(hit.matches.length, 1);
+  assert.equal(hit.matches[0].line, 1);
+  assert.equal(hit.mode, "preview");
+  const rep = await regexAction({ cwd: d, pattern: "alpha", replacement: "ALPHA", path: "r.txt", confirm: true });
+  assert.equal(rep.ok, true, JSON.stringify(rep).slice(0, 300));
+  assert.equal(rep.mode, "write");
+  assert.match(fs.readFileSync(path.join(d, "r.txt"), "utf8"), /ALPHA/);
+});

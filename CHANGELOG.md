@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.21] — 2026-12-21
+
+### 一句话
+
+`replace.js` 73.91% / `regex.js` 75.19% → 补 2 条主集测试：replace 的缺 pattern/非法正则/字面量+正则/截断/GB18030 拒绝与 allowReencode；regex 的缺 pattern/非法正则/confirm 无 replacement/空 replacement/搜索/替换。行 79.97→80.78、函数 76.84→77.03。
+
+### 缺口（1.17.20 之后）
+
+- `replace.js` 73.91% / 函数 71.43%：GB18030 拒绝、allowReencode、截断、非法正则等分支未直接测。
+- `regex.js` 75.19% / 函数 90.91%：confirm 无 replacement、空 replacement 拒绝、替换写盘路径未直接测。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 144 断言：
+  - `ultra_replace`：缺 pattern 拒；非法正则拒；字面量 dryRun（mode literal / replacements 3 / wrote false）；maxReplacements:1 → truncated；regex 模式 f(o+) → replacements 3；GB18030 文件 → failures 含 GB18030；allowReencode:true + dryRun:false → ok:true；
+  - `ultra_regex`：缺 pattern 拒；非法正则拒；confirm 无 replacement 拒；空 replacement 拒（未 allowEmpty）；搜索命中（line 1、mode preview）；替换写盘（mode write、文件内容含 ALPHA）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **144/144**（+2）|
+| `npm run test:coverage` | 行 80.78% / 函数 77.03% / 分支 60.68%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.20`
+
+---
+
 ## [1.17.20] — 2026-12-21
 
 ### 一句话
