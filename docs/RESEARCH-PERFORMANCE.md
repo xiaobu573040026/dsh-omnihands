@@ -1188,3 +1188,17 @@ tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍 source=cim 且返�
   按最小改动原则（AGENTS.md B4）暂不改，记为已知问题；
 - `wmic` 在本机 ok:false（已弃用），tree 无法用它拿 ppid；
 - `globgrep.grepAction` 已用 collectFilesAsync，无同步遍历缺口。
+
+---
+
+## 五十三、`data.js` 63.47%：归档 create/list/extract + zip-slip 防护主集测试（1.17.25）
+
+**基线**：`data.js` 行 63.47% —— `dbAction`/`hashAction` 已测，`archiveAction` + `isInside` 从未执行。
+归档解压路径含 zip-slip 防护（条目越界 + 符号链接 linkname 越界双重检查），属安全相关，必须证真。
+
+**测试**：
+- `isInside`：子目录 / 自身 / `..foo`（非越界，旧实现会误判）/ `../x` / 父目录；
+- `archiveAction`：不存在文件拒；create 无 confirm 拒；create→list(count≥1)→extract(state extracted + 文件落地)；
+  手工造含 `../` 条目的 tar → `state:"blocked"` 且 reason 含越界/zip-slip；未知 action 拒。
+
+**结果**：147/147；行 81.26% / 函数 77.44% / 分支 60.77%。

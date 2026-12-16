@@ -14,6 +14,35 @@
 
 ---
 
+## [1.17.25] — 2026-12-16
+
+### 一句话
+
+`data.js` 63.47%（`archiveAction` / `isInside` 全未测）→ 补 1 条归档主集测试：isInside 边界、create→list→extract 全流程、zip-slip 越界拒绝、未知 action。147/147，行 81.26%。
+
+### 缺口
+- `data.js` 63.47%：`dbAction`/`hashAction` 已测，但 `archiveAction`（list/extract/create）+ `isInside` 从未执行 —— 归档解压含 zip-slip 防护，属安全相关，必须测。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 147 断言：
+  - `isInside`：子目录 true、自身 true、`..foo` true（非越界）、`../x` false、父目录 false；
+  - `archiveAction`：不存在文件拒绝；create 无 confirm 拒绝；create→list(count≥1)→extract(state extracted, 文件落地)；
+    手工造含 `../` 条目的 tar → extract 返回 `state:"blocked"` 且 reason 含越界/zip-slip；未知 action 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **147/147**（+1）|
+| `npm run test:coverage` | 行 81.26% / 函数 77.44% / 分支 60.77%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.24`
+
+---
+
 ## [1.17.24] — 2026-12-16
 
 ### 一句话

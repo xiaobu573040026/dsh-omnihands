@@ -691,3 +691,42 @@ test("ultra_proc: cmdline 查询走 cim（带 CommandLine）/ tree 结构字段"
   assert.ok(Array.isArray(t.root.children));
   assert.equal(t.total >= 1, true);
 });
+
+test("ultra_archive: isInside 边界 / create→list→extract / zip-slip 拒绝", async () => {
+  const { archiveAction, isInside } = await import("../lib/ops/tools/data.js");
+  const { execFileSync } = await import("node:child_process");
+  const d = sub("t23");
+  // isInside：.. 与 ../x 越界，..foo 与同级同级名不算越界
+  assert.equal(isInside(path.join(d, "a"), d), true);
+  assert.equal(isInside(d, d), true);
+  assert.equal(isInside(path.join(d, "..foo"), d), true);
+  assert.equal(isInside(path.join(d, "..", "x"), d), false);
+  assert.equal(isInside(path.dirname(d), d), false);
+  assert.equal((await archiveAction({ file: "nope.tar", cwd: d })).ok, false);
+  const src = path.join(d, "src");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "a.txt"), "alpha");
+  const out = path.join(d, "a.tar");
+  const created = await archiveAction({ action: "create", cwd: d, from: "src", out: "a.tar" });
+  assert.equal(created.ok, false, "create 无 confirm 必须拒绝");
+  const cr = await archiveAction({ action: "create", cwd: d, from: "src", out: "a.tar", confirm: true });
+  assert.equal(cr.ok, true, JSON.stringify(cr).slice(0, 200));
+  assert.equal(cr.state, "created");
+  const ls = await archiveAction({ action: "list", cwd: d, file: "a.tar" });
+  assert.equal(ls.ok, true);
+  assert.ok(ls.count >= 1);
+  const dest = path.join(d, "out");
+  const ex = await archiveAction({ action: "extract", cwd: d, file: "a.tar", dest: "out" });
+  assert.equal(ex.ok, true, JSON.stringify(ex).slice(0, 200));
+  assert.equal(ex.state, "extracted");
+  assert.equal(fs.existsSync(path.join(dest, "a.txt")), true);
+  // 越界归档：手工造一个含 ../evil.txt 的 tar
+  const evilDir = path.join(d, "evil");
+  fs.mkdirSync(evilDir, { recursive: true });
+  fs.writeFileSync(path.join(evilDir, "evil.txt"), "x");
+  execFileSync("tar", ["-c", "-f", path.join(d, "evil.tar"), "-C", evilDir, ".."], { stdio: "ignore" });
+  const blocked = await archiveAction({ action: "extract", cwd: d, file: "evil.tar", dest: "out2" });
+  assert.equal(blocked.state, "blocked", JSON.stringify(blocked).slice(0, 200));
+  assert.match(String(blocked.reason), /越界|zip-slip/);
+  assert.equal((await archiveAction({ action: "nope", cwd: d, file: "a.tar" })).ok, false);
+});
