@@ -14,6 +14,46 @@
 
 ---
 
+## [1.17.23] — 2026-12-16
+
+### 一句话
+
+继续挖掘 proc.js：`tree` 的 `fullScript` 无条件查 `CommandLine`（220KB / 3.9~4.6s），但 `trimTree` 只用 pid/name/mem。改为按需查询（tree 不查 cmdline，输出 54KB / 3.1~3.6s）。补 1 条 cmdline/tree 覆盖测试。146/146。
+
+### 基线测量
+
+| 查询 | 输出 | 耗时 |
+|---|---|---|
+| CIM 带 CommandLine | 220KB | 3922 / 4596ms |
+| CIM 不带 CommandLine | 54KB | 3576 / 3101ms |
+| wmic（已排除） | 0 | ok:false（本机 wmic 不可用）|
+| Get-WmiObject | 226KB | 5629ms |
+| MgmtObjectSearcher | 205KB | 3809ms |
+
+### Changed
+
+- `lib/ops/tools/proc.js`：`fullScript(withCmdline=true)`；`listWindows(full,withCmdline)` / `listProcesses(full,withCmdline)` 透传；分派改为 `cmdlineQuery = String(p.cmdline||'').trim()!==''`，tree 传 `withCmdline=false`，cmdline 过滤查询传 true。
+- tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍走 source=cim 且返回命令行文本。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 → 146 断言：cmdline 非空 → `source:"cim"` 且 processes[].cmdline 非空；tree 结构 `childCount` 为 number、`children` 为数组、`total>=1`。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **146/146**（+1）|
+| `npm run test:coverage` | 行 80.76% / 函数 77.10% / 分支 60.90%（阈值 78 / 73）|
+| tree 实测 | 4126ms（旧 5579ms）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.22`
+
+---
+
 ## [1.17.22] — 2026-12-16
 
 ### 一句话

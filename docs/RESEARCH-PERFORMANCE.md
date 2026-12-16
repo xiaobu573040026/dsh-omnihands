@@ -1140,3 +1140,29 @@ port:135 正确返回 2 条 LISTENING + `svchost`；加 `<3s` 性能回归测试
 
 **结果**：145/145；行 80.74% / 函数 76.95% / 分支 60.72%（行数微降因新增分支代码，性能收益是主产出）。
 **附带**：本次全量测试未再出现 ultra_proc 偶发失败（port 提速后并发压力下降），但尚不能证明根因消除，继续观察。
+
+---
+
+## 五十一、`ultra_proc tree` 按需查询：不查用不到的 CommandLine（1.17.23）
+
+**基线测量**：
+
+| 来源 | 输出 | 耗时 |
+|---|---|---|
+| Get-CimInstance（带 CommandLine）| 220KB | 3922 / 4596ms |
+| Get-CimInstance（不带 CommandLine）| 54KB | 3576 / 3101ms |
+| Get-WmiObject | 226KB | 5629ms |
+| MgmtObjectSearcher | 205KB | 3809ms |
+| Get-Process | 33KB | 980ms（但无 ppid，无法建树）|
+| wmic | 0 | ok:false（本机不可用）|
+
+**缺口**：`fullScript` 无条件查 `CommandLine`，但 `trimTree` 只用 pid/name/mem —— 查询了用不到的数据。
+
+**修复**：`fullScript(withCmdline=true)`，tree 传 false（cmdline 置空字符串），cmdline 过滤查询传 true。
+tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍 source=cim 且返回命令行文本。
+
+**证伪验证**：新增测试断言 cmdline 查询 `source:"cim"` + cmdline 文本非空；tree 结构 childCount/children/total。
+
+**结论**：CIM 是本机唯一能同时给 pid/ppid/name 的可用来源，3.1s 是它的地板；tree 上已无可继续优化的空间。
+
+**结果**：146/146；行 80.76% / 函数 77.10% / 分支 60.90%。

@@ -675,3 +675,19 @@ test("ultra_proc port: netstat 快速路径（<3s）+ 连接字段 + 非法端�
   assert.equal((await procAction({ action: "port", port: 0 })).ok, false);
   assert.equal((await procAction({ action: "port", port: 70000 })).ok, false);
 });
+
+test("ultra_proc: cmdline 查询走 cim（带 CommandLine）/ tree 结构字段", async () => {
+  const { procAction } = await import("../lib/ops/tools/proc.js");
+  // cmdline 非空 → 必须走完整 CIM 路径（source=cim），且能拿到命令行文本
+  const r = await procAction({ action: "list", cmdline: "node", limit: 3 });
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+  assert.equal(r.source, "cim");
+  assert.ok(r.count >= 1);
+  assert.ok(r.processes.some((p) => typeof p.cmdline === "string" && p.cmdline.length > 0), "cmdline 查询应返回命令行文本");
+  // tree 优化后仍返回正确结构（childCount 恒为数字、children 恒为数组）
+  const t = await procAction({ action: "tree", pid: process.pid });
+  assert.equal(t.ok, true);
+  assert.equal(typeof t.root.childCount, "number");
+  assert.ok(Array.isArray(t.root.children));
+  assert.equal(t.total >= 1, true);
+});
