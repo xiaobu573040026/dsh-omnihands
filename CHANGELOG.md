@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.47] — 2026-12-16
+
+### 一句话
+
+修复用户实测的三个 UI 缺陷：①面板显示英文（应固定中文）②协同开关提示已保存但实际没打开 ③面板加载慢。162/162。
+
+### 根因与修复
+
+1. **英文显示**：1.17.46 让面板跟随宿主 locale，`navigator.language=en-US`（英文系统）时整页英文。
+   本插件定位是中文插件 → 宿主 locale / locale/change / navigator.language 三处入口全部锁 `zh`（`hostLocaleToZh`），
+   `setLang("en")` 仅测试显式切英文时可用（保留 I18N 表完整性验证）。3 个 i18n 测试改新契约。
+2. **协同开关保存无效**：`DEFAULT_STATE.vscode.groups.collaborate=false`；后端 `setVscodeGroup(enabled=true)`
+   用 `delete groups.collaborate` 表达启用，但 `merge(DEFAULT_STATE, next)` 把默认 false 补回 → snapshot 永远判定关闭。
+   改为**显式写 `true`**。双重测试：state 行为（写 true→true / 删键→false）+ bridge 结构断言（禁用 delete）。均已证伪验证。
+3. **加载慢**：`bridge.tools` 初始为空，首屏只显示 37 个本地工具；固定 15s 轮询要等两轮才刷出 96 个。
+   改自适应轮询：工具数 <96 时 1s 快速刷，连上后 15s。
+
+### 验证
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 162/162 |
+| 覆盖率 | 行 83.32 / 函数 79.64 / 分支 66.63 |
+| 证伪①：宿主 en | 新 i18n 测试 FAIL（旧契约）→ 改新契约后 PASS |
+| 证伪②：delete 回归 | bridge 结构断言 FAIL → 还原后 PASS |
+| preflight | 5 关全过 |
+
+### 回退
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.46`；本地备份 `.tmp-*.bak-1.17.46` 可还原各文件。
+
+---
+
 ## [1.17.46] — 2026-12-16
 
 ### 一句话

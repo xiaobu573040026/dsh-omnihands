@@ -833,6 +833,29 @@ test("patchState 不会把尚未落盘的统计增量覆盖丢", () => {
   assert.ok((raw.stats.bench_patch?.calls ?? 0) >= 1, "patchState 写盘前应先 flushStats，否则 stats 增量被覆盖");
 });
 
+test("协同组打开必须显式写 true：删键会被默认 false 补回（1.17.47）", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-group-on-"));
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const stateJs = path.join(root, "lib", "state.js");
+  const mk = (body) => {
+    const p = path.join(home, "probe.cjs");
+    fs.writeFileSync(p, [
+      "const fs=require('fs'),path=require('path'),os=require('os');",
+      "process.env.DSH_HOME=" + JSON.stringify(home) + ";",
+      "const s=require(" + JSON.stringify(stateJs) + ");",
+      body,
+      "process.stdout.write(String(s.readState().vscode.groups.collaborate));",
+    ].join("\n"));
+    return execFileSync(process.execPath, [p], { encoding: "utf8" }).trim();
+  };
+  try {
+    const on = mk("s.patchState(d=>{ d.vscode.groups=d.vscode.groups||{}; d.vscode.groups.collaborate=true; });");
+    assert.equal(on, "true", "显式写 true 后 snapshot 才判定组打开");
+    const del = mk("s.patchState(d=>{ if(!d.vscode.groups) d.vscode.groups={}; delete d.vscode.groups.collaborate; });");
+    assert.equal(del, "false", "删键被默认 false 补回 —— 开关打不开的根因");
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () => {
   flushStats();
   assert.equal(flushStats(), false);

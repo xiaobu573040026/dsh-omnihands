@@ -129,18 +129,18 @@ test("i18n：zh 原样返回，setLang('en') 后 T() 返回英文，缺项回退
   assert.equal(T("总览"), "总览");
 });
 
-test("i18n：apply(ctx) 从 ctx.get('locale') 读宿主语言（en → 英文）", () => {
+test("i18n：中文插件锁中文 —— 宿主 en 也不改界面语言（1.17.47）", () => {
   const { built } = mountClient({ locale: { getLocale: () => "en-US" } });
-  assert.equal(built.__i18n.T("总览"), "Overview");
+  assert.equal(built.__i18n.T("总览"), "总览", "宿主是英文系统时面板仍须中文");
 });
 
-test("i18n：locale/change 事件会切换 T()（zh → en）", () => {
+test("i18n：中文插件锁中文 —— locale/change 到 en 也不切英文（1.17.47）", () => {
   let cur = "zh-CN";
   const m = mountClient({ locale: { getLocale: () => cur } });
   assert.equal(m.built.__i18n.T("总览"), "总览");
   cur = "en-US";
   m.fire("locale/change");
-  assert.equal(m.built.__i18n.T("总览"), "Overview");
+  assert.equal(m.built.__i18n.T("总览"), "总览", "宿主切英文也不该把中文插件面板切成英文");
 });
 
 test("i18n：没有 locale 服务时退回中文（插件照常启动）", () => {
@@ -166,15 +166,29 @@ test("i18n：syncLocaleFromHost 在面板挂载时补读宿主语言（修复重
   const m = mountClient({ locale: { getLocale: () => cur } });
   assert.equal(m.built.__i18n.T("总览"), "总览");
   assert.equal(typeof m.built.__i18n.syncLocaleFromHost, "function", "syncLocaleFromHost 未暴露");
-  // 模拟宿主语言已切到 en，但 locale/change 事件早于面板挂载丢失：
-  // 主动同步一次应能补上，界面不再停在英文之外的错误语言
+  // 中文插件：宿主语言是 en 时，主动同步也应保持中文（1.17.47 锁中文）
   cur = "en-US";
   m.built.__i18n.syncLocaleFromHost();
-  assert.equal(m.built.__i18n.T("总览"), "Overview");
+  assert.equal(m.built.__i18n.T("总览"), "总览", "补读宿主英文也不该切走中文");
   // 反向：宿主切回中文，同步后恢复中文
   cur = "zh-CN";
   m.built.__i18n.syncLocaleFromHost();
   assert.equal(m.built.__i18n.T("总览"), "总览");
+});
+
+test("首屏加载慢修复：桥未连上时 1s 快速轮询，连上后回落 15s（1.17.47）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  assert.match(src, /const delay = done \? 15000 : 1000/, "缺少自适应轮询间隔");
+  assert.match(src, /counts\.total >= 96/, "应以工具总数判断是否已连上编辑器桥");
+});
+
+test("后端 setVscodeGroup 启用时显式写 true，不用 delete（修复开关保存无效 1.17.47）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "lib", "bridge.js"), "utf8");
+  const m = src.match(/setVscodeGroup[\s\S]{0,320}/);
+  assert.ok(m, "找不到 setVscodeGroup 分支");
+  assert.match(m[0], /draft\.vscode\.groups\[op\.group\] = op\.enabled !== false/,
+    "启用组必须显式写 true —— delete 键会被 DEFAULT.collaborate=false 补回，导致开关打不开");
+  assert.doesNotMatch(m[0], /delete draft\.vscode\.groups\[op\.group\]/, "不能再用 delete 表达启用");
 });
 
 test("toggleTool：在关闭的组里启用工具时追加组启用 op（修复开关弹回）", () => {

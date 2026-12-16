@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.17.46-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.17.47-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -289,7 +289,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 |---|---|---|
 | 主断言 | `npm test` | **157/157** ✅ |
 | 语法检查 | `npm run check` | 86 个文件 ✅ |
-| 覆盖率门禁 | `npm run test:coverage` | 行 83.32% / 函数 79.64% / 分支 66.69%（阈值 80 / 77，发版 5 关门禁之一）✅ |
+| 覆盖率门禁 | `npm run test:coverage` | 行 83.32% / 函数 79.64% / 分支 66.63%（阈值 80 / 77，发版 5 关门禁之一）✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |
 | 原 OPS 回归 | `npm run test:legacy` | 154/154 ✅ |
