@@ -1465,3 +1465,21 @@ CHANGELOG 写明本地 `git checkout HEAD~1 -- ...` 与插件版本回退两条�
 CHANGELOG 写明版本回退 + 显式开启组两条恢复路径。
 
 **结果**：156/156；行 83.22% / 函数 79.64% / 分支 66.80%。
+
+---
+
+## 六十九、发版门禁的注释-实现漂移：selfcheck 漏配（1.17.41）
+
+**发现**：核对发版流程时发现 `scripts/preflight.mjs:1` 注释写「两套测试 + 自检必须全绿」，
+但第 13 行 `DEFAULT_GATE_SCRIPTS = [test, test:legacy, check, test:coverage]` 没有 selfcheck。
+
+**根因**：注释写了意图，清单没跟上 —— 与第 68 节 collaborate 漏配同属「声明 vs 实现漂移」类问题。
+后果：供应链自审（零运行时依赖、零安装期脚本、inject 顺序、lib 裸包 import）此前不拦发版。
+
+**修复**：清单加 selfcheck（4→5 关）；README 文案同步。
+证真：`node scripts/preflight.mjs` 5 关全过；证伪：坏 script 被 runGate 拦截（ok:false + failed）。
+
+**方法论（A3 结构固化）**：把「自检必须拦发版」从文字注释落成门禁清单条目 —— 这类纠正只有进结构（CI 门禁）才不会再漂移；
+同时备份 preflight.mjs 留回退点。
+
+**结果**：156/156 不变；发版从 4 关变 5 关。

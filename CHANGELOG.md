@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.41] — 2026-12-16
+
+### 一句话
+
+流程加固：`scripts/preflight.mjs` 注释写「两套测试 + 自检」，但 `DEFAULT_GATE_SCRIPTS` 清单漏了 selfcheck —— 供应链自审（零依赖/inject 顺序/裸包 import）此前不影响发版。补上后门禁从 4 关变 5 关，实测 5 关全过。
+
+### 缺口（注释 vs 实现不一致）
+
+- `preflight.mjs:1`：「两套测试 + 自检必须全绿才允许发布」；
+- `preflight.mjs:13`：`DEFAULT_GATE_SCRIPTS = [test, test:legacy, check, test:coverage]` —— 无 selfcheck。
+- 后果：误加运行时依赖、破坏 inject 顺序、lib 下裸包 import 等供应链问题，四关全绿仍会发布。
+
+### Fixed
+- `scripts/preflight.mjs`：清单加 `selfcheck` → 5 关；注释改为「5 关 = 两套测试 + check + coverage + selfcheck」并写明修复原因。
+- `README.md`：覆盖率门禁文案「发版 4 关门禁之一」→「5 关」。
+
+### 验证（A2 再证真 + 证伪）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/preflight.mjs` | 5 关全过（test/test:legacy/check/test:coverage/selfcheck）|
+| `DEFAULT_GATE_SCRIPTS` | 含 selfcheck（实测）|
+| 证伪：坏 script | runGate 返回 ok:false + failed 名（拦截机制有效）|
+| `npm test` | 156/156（不变）|
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.40`；本地备份 `scripts/preflight.mjs`（.tmp-preflight.bak-1.17.40）可还原。逃生口不变：`release.mjs --skip-tests`。
+
+---
+
 ## [1.17.40] — 2026-12-16
 
 ### 一句话

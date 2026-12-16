@@ -10,7 +10,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check", "test:coverage"];
+// 5 关 = 两套测试 + check + coverage + selfcheck（供应链/装载自检）。
+// 2026-12-16 修复：注释一直写「+ 自检」但清单里漏了 selfcheck，导致零依赖/inject 顺序检查不拦发版。
+export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check", "test:coverage", "selfcheck"];
 
 export function runGate({ cwd = ROOT, scripts = DEFAULT_GATE_SCRIPTS, log = console.log } = {}) {
   for (const script of scripts) {
