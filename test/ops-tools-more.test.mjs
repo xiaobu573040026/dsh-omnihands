@@ -581,3 +581,40 @@ test("desk: sliceChars / 剪贴板往返 / notify 拒绝 / docExtract docx+xlsx+
   const ocr = await ocrImage({ file: "a.png", cwd: d });
   assert.ok(ocr.ok === false || typeof ocr.text === "string");
 });
+
+test("net: filterPorts / portList / portProbe（本地回环 server）；tls: dns 分支", async () => {
+  const netMod = await import("../lib/ops/tools/net.js");
+  const { filterPorts, portList, portProbe } = netMod;
+  const rows = [{ local: "0.0.0.0:80", pid: 1 }, { local: "127.0.0.1:443", pid: 2 }];
+  assert.equal(filterPorts(rows, "80").length, 1);
+  assert.equal(filterPorts(rows, "").length, 2);
+  assert.equal(filterPorts(rows, "2").length, 1);
+  const pl = await portList({});
+  assert.equal(pl.ok, true, JSON.stringify(pl).slice(0, 200));
+  assert.ok(pl.count >= 1);
+  const pl2 = await portList({ filter: "0.0.0.0" });
+  assert.equal(pl2.ok, true);
+  const net = await import("node:net");
+  const srv = net.createServer((s) => s.end());
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  const p1 = await portProbe({ host: "127.0.0.1", port, timeoutMs: 1500 });
+  assert.equal(p1.ok, true);
+  assert.equal(p1.open, true, JSON.stringify(p1));
+  await new Promise((r) => srv.close(r));
+  const p2 = await portProbe({ host: "127.0.0.1", port, timeoutMs: 800 });
+  assert.equal(p2.ok, true);
+  assert.equal(p2.open, false);
+  assert.equal((await portProbe({ port: 0 })).ok, false);
+  assert.equal((await portProbe({ port: 70000 })).ok, false);
+  const { tlsAction } = await import("../lib/ops/tools/tls.js");
+  assert.equal((await tlsAction({})).ok, false);
+  assert.equal((await tlsAction({ action: "nope", host: "x" })).ok, false);
+  const lh = await tlsAction({ action: "dns", host: "localhost" });
+  assert.equal(lh.ok, true, JSON.stringify(lh).slice(0, 200));
+  assert.ok(Array.isArray(lh.lookup));
+  // 本机 DNS 可能劫持 NXDOMAIN（fake-IP）→ ok:true 且 a 有值；只有真 ENOTFOUND 才走拒绝分支
+  const nf = await tlsAction({ action: "dns", host: "no-such-host-omnihands.invalid" });
+  if (nf.ok === false) assert.match(String(nf.reason), /ENOTFOUND/);
+  else assert.ok(Array.isArray(nf.a) || Array.isArray(nf.lookup));
+});

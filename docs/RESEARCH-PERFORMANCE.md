@@ -1067,3 +1067,25 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 **结果**：141/141；行 79.13 → **79.41**，函数 74.65 → **75.43**，分支 58.80 → **58.84**。
 
 **注**：desk 测试耗时 14.1s（python ×2 + PowerShell 剪贴板 ×4 的进程启动成本），占全量测试的一小部分。
+
+---
+
+## 四十八、`net.js` 73.6% / `tls.js` 68.1%：端口/探测/dns 分支主集测试（1.17.20）
+
+**基线**：1.17.19 逐文件覆盖率 — `net.js` 行 73.6% / 函数 45.95%（只测 parseNetstat + httpProbe）；
+`tls.js` 行 68.1% / 函数 35.71%（只有 cert，dns 分支从未执行）。
+
+**测试**：
+- `filterPorts`：按 local 端口 / pid / 空 filter；
+- `portList`：netstat 实测 count≥1，filter "0.0.0.0" 可用；
+- `portProbe`：本地 `net.createServer` 监听随机端口 → `open:true`；关闭后 → `open:false`；
+  port 0 / 70000 拒绝；
+- `tlsAction` dns：host 空拒绝；未知 action 拒绝；localhost → ok:true + lookup 数组；
+  `.invalid` 域名 → 容错断言。
+
+**发现（测试设计）**：本机 DNS 把 NXDOMAIN 劫持为 fake-IP（`no-such-host-omnihands.invalid` → `198.18.0.74`，
+198.18.0.0/15 保留网段）—— 所以 `tlsAction` 的 ENOTFOUND 拒绝分支在这台机器上走不到，
+断言写成「ok:false → 检查 reason；ok:true → 接受 a/lookup」，否则测试在劫持环境下假失败。
+这是测试对环境的依赖，不是代码缺陷。
+
+**结果**：142/142；行 79.41 → **79.97**，函数 75.43 → **76.84**，分支 58.84 → **59.17**。

@@ -14,6 +14,40 @@
 
 ---
 
+## [1.17.20] — 2026-12-21
+
+### 一句话
+
+`net.js` 73.6% / `tls.js` 68.1% → 补 1 条主集测试：filterPorts / portList / portProbe（本地回环 server open/closed/非法端口）+ tls dns 分支（host 空 / 未知 action / localhost / NXDOMAIN 容错）。行 79.41→79.97、函数 75.43→76.84。
+
+### 缺口（1.17.19 之后）
+
+- `net.js` 73.6% / 函数 45.95%：portList / portProbe / filterPorts 主集未测（只有 parseNetstat + httpProbe）。
+- `tls.js` 68.1% / 函数 35.71%：只有 cert 测试，dns 分支 5 个 resolver 并行从未直接执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `net`+`tls` 综合测试 → 142 断言：
+  - `filterPorts`（端口 / pid / 空 filter）；
+  - `portList`（netstat 实测 count≥1；filter 0.0.0.0）；
+  - `portProbe`：本地 `net.createServer` 监听随机端口 → open:true；关闭后 → open:false；port 0 / 70000 拒绝；
+  - `tlsAction` dns：host 空拒绝；未知 action 拒绝；localhost → ok:true 且 lookup 数组；
+    `.invalid` 域名 → 若 ENOTFOUND 则 reason 匹配，否则接受 a/lookup（本机 fake-IP DNS 劫持，见 RESEARCH 第 48 节）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **142/142**（+1）|
+| `npm run test:coverage` | 行 79.97% / 函数 76.84% / 分支 59.17%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.19`
+
+---
+
 ## [1.17.19] — 2026-12-21
 
 ### 一句话
