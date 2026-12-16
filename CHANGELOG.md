@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.26] — 2026-12-16
+
+### 一句话
+
+文档证真：实测 `npm run check` 86 文件（README 原写 85）；`glob` 公共前缀裁剪实测 `dirsVisited=1`（README 已知问题表原写 61 未生效）。两处陈旧记录已按实测修正。无代码变更。
+
+### 缺口（证伪发现）
+
+- README 第 24/291 行写 `npm run check` 85 个文件；实测 86 —— 说明之前某次新增源文件后未同步文档。
+- README 已知问题表写「glob 公共前缀裁剪未生效，dirsVisited=61」；实测 `globs:['lib/vscode/**/*.js']` →
+  `dirsVisited=1`、`startDir=lib/vscode`、3ms（旧记录已过时，1.17.25 的 scan 测试已锁定 staticPrefix 行为）。
+
+### Changed
+
+- `README.md`：check 文件数 85→86（两处）；已知问题表 glob 前缀条目改为 ✅ 已验证（dirsVisited=1）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run check` | 86 个文件 / 全部通过（5077ms）|
+| `npm run test:legacy` | 154/154 |
+| glob 前缀实测 | `collectFiles({globs:['lib/vscode/**/*.js']})` → dirsVisited=1, startDir=lib/vscode, 3ms |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.25`
+
+---
+
 ## [1.17.25] — 2026-12-16
 
 ### 一句话

@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.17.25-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.17.26-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **147/147**；`npm run check` 85 个文件；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **147/147**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
 | Node.js | ≥ 22 | 运行时要求，CI 同版本 |
@@ -288,7 +288,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 | 🧾 集合 | 命令 | 状态 |
 |---|---|---|
 | 主断言 | `npm test` | **147/147** ✅ |
-| 语法检查 | `npm run check` | 85 个文件 ✅ |
+| 语法检查 | `npm run check` | 86 个文件 ✅ |
 | 覆盖率门禁 | `npm run test:coverage` | 行 81.26% / 函数 77.44% / 分支 60.77%（阈值 79 / 75，发版 4 关门禁之一）✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |
@@ -302,7 +302,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 |---|---|---|
 | 只在 Windows + DSH 0.3.0-rc.2 实测 | ⚠️ 中 | macOS / Linux / 0.2.x 未跑过端到端；`vscode_*` 冷启动路径只有单元测试 |
 | VS Code 未启动时的冷启动 | ⚠️ 中 | 设计上会等待并自动拉起，超时行为未真机实测 |
-| `glob` 公共前缀裁剪未生效 | ⚠️ 低 | `dirsVisited=61` vs 期望 `<10`，只影响效率不影响正确性；合并前既有，文件名不带 `.test` 故不进默认集 |
+| `glob` 公共前缀裁剪 | ✅ 已验证 | 1.17.25 实测 `globs:['lib/vscode/**/*.js']` → `dirsVisited=1`、`startDir=lib/vscode`（旧记录 `dirsVisited=61` 已过时）|
 | 工具分组表是手写的 | ⚠️ 低 | `VSCODE_TOOL_META` 按 0.7.0 的 CLI 实际返回写成；扩展升级后新工具查不到会 fallback 到 `sense`，不会丢工具 |
 | 面板未接宿主 locale | ⚠️ 低 | 文案中文硬写，不随宿主语言变化 |
 | 没有截图 | ⚠️ 低 | 本版未随交付上传界面截图（交付模板要求项，此处如实标注） |
