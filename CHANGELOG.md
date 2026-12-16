@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.35] — 2026-12-16
+
+### 一句话
+
+两件事：① `table.js` 分支 48.33% → 补 1 条 RFC4180/CRLF/重复表头/列选择/分页综合测试；② 修 `ultra_proc port` 性能断言的 flaky —— 从绝对耗时 `<3s` 改为锁定实现路径 `backend:"netstat"`，连跑 2 次 coverage 全绿。154/154，行 83.09%。
+
+### 缺口
+- `table.js` 分支 48.33%：引号转义、裸CR、重复/空表头、列选择、无表头、分页等分支未测。
+- `ultra_proc port` 性能断言用绝对耗时 `<3s`，高并发下 min 曾 6.6s 导致 coverage 偶发 fail 1。
+
+### Added / Fixed
+- `test/ops-tools-more.test.mjs`：+1 条 ultratable 综合测试 → 154 断言：
+  - parseDelimited：引号内逗号、`""` 转义、CRLF/裸CR、末尾空行；
+  - tableAction：缺参/读取失败、分隔符自动检测（分号）、重复/空表头自动命名（a/a_2/col3/a_3）、
+    列选择（按名+序号）、都不匹配拒绝、全数字首行→无表头、分页 offset/limit、空文本拒绝。
+- `ultra_proc port` 测试：删除绝对时间断言（flaky 根源），改为断言 `backend:"netstat"` + `nameIndexOk:true` + 连接字段 + 非法端口拒绝；性能基线留在 RESEARCH 第 50/52 节。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **154/154**（+1）|
+| `npm run test:coverage` ×2 | 均 154/154；行 83.09% / 函数 79.64~79.79% / 分支 66.32~66.41% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.34`
+
+---
+
 ## [1.17.34] — 2026-12-16
 
 ### 一句话

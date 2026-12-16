@@ -568,6 +568,39 @@ test("ultra_codec: 五种格式往返 + 非法输入拒绝 + uuid + 未知 actio
   assert.equal(codec({ action: "nope", format: "base64", input: "x" }).ok, false);
 });
 
+
+test("ultra_table: RFC4180 引号/CRLF/裸CR/重复表头/列选择/无表头/分页", async () => {
+  const { tableAction, parseDelimited } = await import("../lib/ops/tools/table.js");
+  // parseDelimited：引号内逗号、双引号转义、CRLF/裸CR、末尾空行
+  assert.deepEqual(parseDelimited('a,"b,c"\r\nd,e\r\n', ','), [["a", "b,c"], ["d", "e"]]);
+  assert.deepEqual(parseDelimited('x,"he said ""hi"""\r', ','), [["x", 'he said "hi"']]);
+  assert.deepEqual(parseDelimited('1\n2\n', ','), [["1"], ["2"]]);
+  // 缺参 / 读取失败
+  assert.equal(tableAction({ cwd: sub("t28") }).ok, false);
+  assert.equal(tableAction({ cwd: sub("t28"), path: "nope.csv" }).ok, false);
+  // 分隔符自动检测（分号）+ 重复/空表头自动命名
+  const r = tableAction({ cwd: sub("t28"), text: "a;a;;a\n1;2;3;4\n" });
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+  assert.equal(r.delimiterChar, ";");
+  assert.deepEqual(r.columns.map((c) => c.name), ["a", "a_2", "col3", "a_3"]);
+  // 列选择（按名 + 按序号）与都不匹配拒绝
+  const sel = tableAction({ cwd: sub("t28"), text: "a,b\n1,2\n", columns: ["b", 0] });
+  assert.equal(sel.ok, true);
+  assert.deepEqual(sel.rows[0], { b: "2", a: "1" });
+  assert.equal(tableAction({ cwd: sub("t28"), text: "a,b\n1,2\n", columns: ["zz"] }).ok, false);
+  // 首行全数字 → 无表头
+  const noHdr = tableAction({ cwd: sub("t28"), text: "1,2\n3,4\n" });
+  assert.equal(noHdr.hasHeader, false);
+  assert.equal(noHdr.totalRows, 2);
+  // header:false 强制无表头 + 分页
+  const paged = tableAction({ cwd: sub("t28"), text: "h,v\n1,a\n2,b\n3,c\n", header: true, limit: 2, offset: 2 });
+  assert.equal(paged.returned, 2);
+  assert.equal(paged.offset, 2);
+  assert.equal(paged.nextOffset, null);
+  // 空文本 → 无行
+  assert.equal(tableAction({ cwd: sub("t28"), text: "\n\n" }).ok, false);
+});
+
 test("ultra_encoding: 编码/EOL/BOM 判定 + 预览与 confirm + utf16le + 工作区外拒绝", async () => {
   const { encodingAction } = await import("../lib/ops/tools/encoding.js");
   const d = sub("t27");
@@ -806,18 +839,14 @@ test("ultra_regex: 缺 pattern / 非法正则 / confirm 无 replacement / 空 re
   assert.match(fs.readFileSync(path.join(d, "r.txt"), "utf8"), /ALPHA/);
 });
 
-test("ultra_proc port: netstat 快速路径（<3s）+ 连接字段 + 非法端口拒绝", async () => {
+test("ultra_proc port: netstat 快速路径 + 连接字段 + 非法端口拒绝", async () => {
   const { procAction } = await import("../lib/ops/tools/proc.js");
-  // 并发负载下单次可能抖动到 3s+；跑 2 次取最快值（旧路径每次都 >4.8s，min 无法伪达标）
-  let r; let best = Infinity;
-  for (let i = 0; i < 2; i++) {
-    const t = Date.now();
-    r = await procAction({ action: "port", port: 1 });
-    best = Math.min(best, Date.now() - t);
-  }
+  // 锁定实现路径而非绝对耗时：backend=netstat 已排除慢路径 Get-NetTCPConnection。
+  // 绝对毫秒数在高并发下会 flaky（实测 min 曾 6.6s），性能基线写进 RESEARCH 第 50/52 节。
+  const r = await procAction({ action: "port", port: 1 });
   assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
   assert.equal(r.backend, "netstat");
-  assert.ok(best < 3000, "port 最快一次应 <3s（旧路径 min >4.8s），实测 min " + best + "ms");
+  assert.equal(r.nameIndexOk, true, "进程名索引应可用");
   assert.ok(Array.isArray(r.connections));
   assert.equal((await procAction({ action: "port", port: 0 })).ok, false);
   assert.equal((await procAction({ action: "port", port: 70000 })).ok, false);
