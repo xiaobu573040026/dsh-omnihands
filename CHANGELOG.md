@@ -14,6 +14,44 @@
 
 ---
 
+## [1.17.22] — 2026-12-16
+
+### 一句话
+
+性能修复：Windows `ultra_proc action:port` 从 `Get-NetTCPConnection` + 逐连接 `Get-Process`（4.8~7.1s）改为 `netstat -ano` + 并行进程名索引（1.1~1.8s，快 4×）。加 1 条 `<3s` 性能回归锁定。145/145。
+
+### 基线测量（可复现）
+
+| 动作 | 实现 | 实测耗时 |
+|---|---|---|
+| port (旧) | Get-NetTCPConnection + 逐连接 Get-Process | 7057ms / 4810ms |
+| port (新) | netstat -ano ∥ listProcesses(false) | 1340 / 1792 / 1773ms |
+| netstat -ano 裸命令 | — | 346ms / 98ms |
+
+### Fixed
+
+- `lib/ops/tools/proc.js`：`action:"port"` Windows 分支替换慢路径。复用 `net.js` 的 `parseNetstat`（`all:true`）拿连接+pid，进程名走 `listProcesses(false)` 快路径，`Promise.all` 并行。返回新增 `backend:"netstat"` 与 `nameIndexOk` 便于证伪。
+- 名字查不到时留空但连接照常返回（不因 name 索引失败丢连接）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `ultra_proc port` 性能回归 → 145 断言：断言 `backend:"netstat"`、`ms<3000`、connections 数组、port 0/70000 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **145/145**（+1；本次无 ultra_proc 偶发失败）|
+| `npm run test:coverage` | 行 80.74% / 函数 76.95% / 分支 60.72%（阈值 78 / 73）|
+| port 实测 | 1.1~1.8s（旧 4.8~7.1s），port:135 正确返回 LISTENING + svchost |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.21`
+
+---
+
 ## [1.17.21] — 2026-12-21
 
 ### 一句话

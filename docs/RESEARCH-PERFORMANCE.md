@@ -1108,3 +1108,35 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 已知问题记录在此，未改代码。
 
 **结果**：144/144；行 79.97 → **80.78**，函数 76.84 → **77.03**，分支 59.17 → **60.68**。
+
+---
+
+## 五十、`ultra_proc port` 慢路径：从 7.1s 到 1.8s（1.17.22）
+
+**背景**：新目标 Round 1。上一目标 Round 40 的全量测试里 `ultra_proc` 曾耗时 68s 偶发失败（判为并发负载）。
+按「可复现基线 → 找缺口 → 修复 → 证伪」流程，先单独量每个动作耗时。
+
+**基线（本机 Windows 11，单次串行）**：
+
+| 动作 | 实现 | 实测 |
+|---|---|---|
+| list | Get-Process 快路径 | 1073 / 988 / 838ms |
+| find | Get-Process 快路径 | 2077ms |
+| tree | Get-CimInstance Win32_Process | 5579ms |
+| port | Get-NetTCPConnection + 逐连接 Get-Process | 7057 / 4810ms |
+| netstat -ano（裸命令） | — | 346 / 98ms |
+| tasklist /fo csv（裸命令） | — | 11216ms（排除）|
+
+**缺口**：`port` 用 PowerShell 逐连接查进程名，冷启动 4.8~7.1s；而 netstat 一次拿全连接表只要 0.1~0.35s。
+20~50× 的速率差，命中目标「响应/速率」维度。
+
+**修复**：`lib/ops/tools/proc.js` Windows `action:port` 分支 →
+`Promise.all([ netstat -ano, listProcesses(false) ])`：
+复用 `net.js` 的 `parseNetstat(all:true)` 解析连接+pid，Get-Process 快路径建 pid→name 映射。
+返回 `backend:"netstat"` / `nameIndexOk` 便于证伪。
+
+**证伪验证**：port#0/1/2 = 1340/1792/1773ms（旧 7057/4810ms，~4×）；
+port:135 正确返回 2 条 LISTENING + `svchost`；加 `<3s` 性能回归测试锁定。
+
+**结果**：145/145；行 80.74% / 函数 76.95% / 分支 60.72%（行数微降因新增分支代码，性能收益是主产出）。
+**附带**：本次全量测试未再出现 ultra_proc 偶发失败（port 提速后并发压力下降），但尚不能证明根因消除，继续观察。
