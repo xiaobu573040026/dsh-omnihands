@@ -1483,3 +1483,20 @@ CHANGELOG 写明版本回退 + 显式开启组两条恢复路径。
 同时备份 preflight.mjs 留回退点。
 
 **结果**：156/156 不变；发版从 4 关变 5 关。
+
+---
+
+## 七十、发布链路自检：files 白名单 / prepack 幂等（1.17.42）
+
+**发现**：续声明一致性排查，`package.json files` 列了不存在的 `README.zh.md`；
+`release.mjs` 头部注释仍写「两套测试 + check」而门禁已升级为 5 关。
+
+**清理**：files 移除 README.zh.md；release.mjs 注释对齐 5 关。
+
+**证真**：
+- `npm pack --dry-run`：包内 51 文件（lib 46 + 4 个顶层文档/配置 + package.json），
+  无 test/、无 .tmp/.bak —— 发布包干净；
+- `npm run build`（prepack 同款脚本）：client.js 89679 字节重建后逐字节一致 —— prepack 幂等，
+  不会在发布时静默改写面板产物（第 65 节 i18n 事故的前提条件已固化成测试）。
+
+**结果**：156/156 不变；发布链路三处声明全部对齐。

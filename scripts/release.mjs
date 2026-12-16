@@ -48,7 +48,7 @@ function api(method, p, body, timeout = 60000) {
   });
 }
 
-// 0) 门禁：两套测试 + check 必须全绿才允许发版。
+// 0) 门禁：preflight 5 关（两套测试 + check + coverage + selfcheck）全绿才允许发版。
 // 起因：1.9.0 在 legacy 152/154 的状态下发出去 —— 发版前看到了失败却没有停。
 // 逃生口 --skip-tests（只在明确知道为什么时用）。
 if (!argv.includes("--skip-tests")) {

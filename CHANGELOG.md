@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.42] — 2026-12-16
+
+### 一句话
+
+一批声明一致性清理（延续第 68/69 节的声明-实现漂移排查）：release.mjs 门禁注释 2 关→5 关、
+package.json files 移除不存在的 README.zh.md、验证 prepack 幂等与 npm pack 内容完整。156/156 不变。
+
+### 清理项
+- `scripts/release.mjs`：「门禁：两套测试 + check」注释改为「preflight 5 关（+coverage+selfcheck）」。
+- `package.json` `files`：移除不存在的 `README.zh.md`（npm 忽略不存在文件，但清单应准确）。
+- 验证：`npm pack --dry-run` 包内 51 文件（lib 46 + README/CHANGELOG/LICENSE/cordis.patch/package.json），
+  无 test/、无 .tmp/.bak；`npm run build`（prepack 同款）幂等，client.js 重建后逐字节一致。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm pack --dry-run` | 51 文件 / 无开发资产 / README.md 在 |
+| `npm run build` | 幂等（client.js 89679 字节不变）|
+| `npm test` | 156/156（不变）|
+| preflight | 5 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.41`；本地备份 `.tmp-*.bak-1.17.41` 可还原各文件。
+
+---
+
 ## [1.17.41] — 2026-12-16
 
 ### 一句话
