@@ -14,6 +14,47 @@
 
 ---
 
+## [1.17.52] — 2026-12-17
+
+### 一句话
+
+CSRF 加固：所有写操作路由（/mutate、/vscode/*、/history/clear、/taint/reset、/open-state-dir）只接受 `Content-Type: application/json`，否则 415。跨站简单请求（text/plain、表单、multipart）被直接拒绝；跨站 JSON 需预检而本服务不回应 CORS 头 → 被浏览器挡住。166/166。
+
+### 缺口（1.17.48 四维度审查 audit-backend 的疑似项，本轮验证后修复）
+
+- `bridge.js` 的 `guardPost` 只检查 Host（loopback）与 POST；`readJsonBody` 不校验 Content-Type；
+- 跨站页面可以 `fetch(url, {method:"POST", mode:"no-cors", body: JSON})` 或表单/「简单请求」POST 到 http://127.0.0.1:<port>/api/omnihands/mutate，
+  Host 是 127.0.0.1 通过 hostAllowed，body 是合法 JSON → `applyOps` 被真的执行（改开关/清 history 等）；
+- 原先的注释假设「同源请求 / 跨站脚本拿不到 POST 之外的路径」并不能挡住跨站写的 CSRF。
+
+### 修复
+
+- `lib/bridge.js` `guardPost`：新增 `content-type` 必须含 `application/json`（否则 415 `unsupported-media-type`）；
+- 面板 `apiPost` 一直带 `content-type: application/json`（client.src.js:242）→ 同源面板不受影响；
+- 同步更新 `/vscode/launch` 的既有测试 req 带上 content-type；
+- 新增 2 条测试：7 条写路由的 text/plain POST 一律 415；/mutate 带 application/json 不被 415 拦。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 166/166（164 + 2 新测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 83.62 / 函数 80.73 / 分支 66.42（行、函数较基线↑）|
+| 证伪：删 content-type 校验 | CSRF 拒绝测试 FAIL → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 已知影响
+
+- 任何外部脚本直接 POST 这些路由而不带 `Content-Type: application/json` 会得到 415 —— 这是有意的收紧（CSRF 防御）。
+- hostAllowed 的「缺 Host 放行」保持原样，未动。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.51`；本地 `.tmp-bridge.bak-1.17.51` / `.tmp-ops-tools-more.bak-1.17.51` 可还原。
+
+---
+
 ## [1.17.51] — 2026-12-17
 
 ### 一句话

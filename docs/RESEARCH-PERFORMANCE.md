@@ -1657,3 +1657,23 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **回归**：主集 164/164、legacy 155/155（+1 新测试）、5 关门禁全过。
 
 **遗留**：`winQuote` 对含 `"` 参数的 `\"` 转义在 cmd 下不可靠（cmd 不认反斜杠转义）——未在本轮动，留待验证。
+
+---
+
+## 七十九、CSRF 加固：写操作只接受 application/json（1.17.52）
+
+**背景**：1.17.48 四维度审查中 audit-backend 把「hostAllowed 放行缺 Host + 无 Origin/CSRF 校验」标为疑似。
+上一轮（1.17.49）已记「加 Origin 检查可能误伤 Electron 的 Origin: null」，暂缓。
+
+**本轮重看**：面板 `client.src.js:242` `apiPost` 带 `headers: {"content-type": "application/json"}`。
+→ 服务端只要要求 application/json 即可挡住 CSRF，不需要碰 Origin（无 Electron 风险）：
+- 跨站「简单请求」的 content-type 只能是 text/plain / urlencoded / multipart（浏览器不预检）→ 415 拒；
+- 跨站 JSON 是非简单请求 → 先发 CORS 预检 → 本服务不回应任何 Access-Control-Allow-* → 预检失败 → 不发请求。
+
+**改动**：guardPost 加 content-type 校验（7 条写路由共用：/mutate、/vscode/launch、/vscode/reconnect、/vscode/refresh、
+/history/clear、/taint/reset、/open-state-dir）。新增 2 条测试（text/plain 415 / JSON 不 415），/vscode/launch 既有测试 req 补 content-type。
+
+**验证**：ops-tools-more 45/45；全量 166/166、legacy 155/155；覆盖率行 83.62、函数 80.73（较基线↑）；5 关全过。
+证伪：删 content-type 校验 → CSRF 测试 FAIL → 还原 PASS。
+
+**教训**：安全修复不一定要加新机制（Origin 检查有误伤风险）；「接口本来的契约（JSON）」本身就能当防御。

@@ -166,7 +166,7 @@ test("bridge /vscode/launch: 没有 code 命令时返回 code-cli-missing（spaw
   assert.ok(route, "launch 路由应存在");
   let replied = null;
   const res = { writeHead: () => {}, end: (s) => { replied = JSON.parse(s); } };
-  const req = { headers: { host: "127.0.0.1:1" }, method: "POST" };
+  const req = { headers: { host: "127.0.0.1:1", "content-type": "application/json" }, method: "POST" };
   const oldPath = process.env.PATH;
   process.env.PATH = "";
   resetCommandCache();
@@ -178,6 +178,38 @@ test("bridge /vscode/launch: 没有 code 命令时返回 code-cli-missing（spaw
     process.env.PATH = oldPath;
     resetCommandCache();
   }
+});
+
+test("bridge 写操作 CSRF 加固：非 application/json 的 POST 被 415 拒绝（1.17.52）", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const routes = makeRoutes({ getWorkspace: () => ROOT });
+  for (const suffix of ["/mutate", "/vscode/launch", "/vscode/reconnect", "/vscode/refresh", "/history/clear", "/taint/reset", "/open-state-dir"]) {
+    const route = routes.find((r) => r.path.endsWith(suffix));
+    assert.ok(route, "缺路由 " + suffix);
+    let status = null;
+    let replied = null;
+    const res = { writeHead: (s) => { status = s; }, end: (s) => { try { replied = JSON.parse(s); } catch {} } };
+    const req = { headers: { host: "127.0.0.1:1", "content-type": "text/plain" }, method: "POST" };
+    await route.handler(req, res);
+    assert.equal(status, 415, suffix + " 非 JSON content-type 应 415，实际 " + status);
+    assert.equal(replied && replied.code, "unsupported-media-type", suffix);
+  }
+});
+
+test("bridge /mutate 带 application/json 不被 415 拦（CSRF 加固不误伤面板请求）", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const routes = makeRoutes({ getWorkspace: () => ROOT });
+  const route = routes.find((r) => r.path.endsWith("/mutate"));
+  let status = null;
+  const res = { writeHead: (s) => { status = s; }, end: () => {} };
+  const body = JSON.stringify({ ops: [] });
+  const req = {
+    headers: { host: "127.0.0.1:1", "content-type": "application/json" },
+    method: "POST",
+    async *[Symbol.asyncIterator]() { yield Buffer.from(body); },
+  };
+  await route.handler(req, res);
+  assert.notEqual(status, 415, "application/json 不应被 415 拦（面板 apiPost 就是这种）");
 });
 
 test("ultra_proc: list / find / tree / port 只读路径 + kill 拒绝分支", async () => {
