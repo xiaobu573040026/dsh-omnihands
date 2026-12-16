@@ -1327,3 +1327,24 @@ list（put 后在列、bytes 数值）；过期 ttlMs 0 → page 拒且 reason �
 
 **结果**：153/153；行 82.22 → **82.71**，函数 78.88 → **79.33**，分支 63.67 → **65.29**。
 **结论**：「legacy 已测但不计入主集」这条线索连续两版（codec、encoding）都带来了 1.5+ 点的分支覆盖收益，是当前性价比最高的方向。
+
+---
+
+## 六十二、测试自身污染仓库：encoding 用例留下的 .bak 残留（1.17.34）
+
+**发现**：1.17.33 发布后例行一致性核对，远端仓库 175 文件（基线 172），多出 3 个
+`outside.txt.ops-ultra.bak-<timestamp>`；本地重跑测试后又多 2 个。
+
+**根因链**（逐层证伪）：
+1. 测试用 `path.resolve(d, '..', '..', 'outside.txt')` 想造「工作区外」路径；
+2. 但 `encodingAction` 的 `resolvePath` 以 currentBase 重新解析 → 文件实际落在**项目根**（仍在 currentBase 内）；
+3. 于是 `allowOutside` 默认允许 → 走成功分支 → `backup:true` 留下 .bak；
+4. 测试只删 `outside.txt` 主文件，没删 backup；sync.mjs 按本地文件树同步 → .bak 被发布。
+
+**修复**：外部路径改用 `os.tmpdir()` 绝对路径（currentBase 外，必然拒绝），
+断言 `ok:false` + 原文件不变 + 清理；本地删 5 个残留，sync 的 `removed` 逻辑清远端 3 个。
+
+**教训（已固化进测试设计）**：测「越界/拒绝」路径时必须确认测试基础设施（resolvePath/currentBase）如何解析，
+否则「以为在越界」的文件其实落在工作区内，走成功分支并产生副作用。这和 fake-IP DNS 一样属于「测试环境假设被证伪」。
+
+**结果**：153/153 不变；仓库 175 → 172 文件，回到干净基线。

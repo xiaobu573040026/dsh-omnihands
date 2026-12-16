@@ -600,12 +600,13 @@ test("ultra_encoding: 编码/EOL/BOM 判定 + 预览与 confirm + utf16le + 工�
   const back = encodingAction({ action: "convert", path: xf, encoding: "utf8", confirm: true, cwd: d });
   assert.equal(back.applied, true);
   assert.notEqual(fs.readFileSync(xf)[0], 0xff, "转回 utf8 去 BOM");
-  // 工作区外的路径默认拒绝（与 legacy 一致：cwd 的上一级）
-  const outside = path.resolve(d, "..", "..", "outside.txt");
+  // 工作区外的路径默认拒绝：用系统临时目录（currentBase 之外的绝对路径）
+  const { tmpdir } = await import("node:os");
+  const outside = path.join(tmpdir(), "omnihands-enc-outside-" + process.pid + ".txt");
   fs.writeFileSync(outside, "a\r\n");
   const deny = encodingAction({ action: "convert", path: outside, to: "lf", confirm: true, cwd: d });
-  if (deny.ok === false) assert.equal(fs.readFileSync(outside, "utf8"), "a\r\n", "拒绝后不得改动");
-  else assert.equal(fs.readFileSync(outside, "utf8"), "a\n", "本机 currentBase 允许该路径");
+  assert.equal(deny.ok, false, "currentBase 外的路径必须默认拒绝");
+  assert.equal(fs.readFileSync(outside, "utf8"), "a\r\n", "拒绝后原文件不得改动");
   fs.rmSync(outside, { force: true });
 });
 

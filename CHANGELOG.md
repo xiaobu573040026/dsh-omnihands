@@ -14,6 +14,40 @@
 
 ---
 
+## [1.17.34] — 2026-12-16
+
+### 一句话
+
+修订 1.17.33：清除被误发布到仓库的 3 个 `outside.txt.ops-ultra.bak-*` 测试残留，并修测试根因（不再在 currentBase 内造外部路径、不再触发 backup:true）。153/153 不变。
+
+### 缺陷（1.17.33 发布后发现）
+
+- 1.17.33 的 encoding 测试用 `path.resolve(d, "..", "..", "outside.txt")` 造「工作区外」路径；
+  但 `encodingAction` 的 `resolvePath` 以 currentBase 重新解析，实际把文件写到了**项目根**，
+  且走了 `allowOutside` 允许的成功分支，`backup:true` 留下 `outside.txt.ops-ultra.bak-<ts>`。
+- 发布后一致性核对发现：远端仓库 175 文件（应为 172），多出 3 个 .bak；本地另有 2 个（重跑测试又生成）。
+
+### Fixed
+
+- `test/ops-tools-more.test.mjs`：外部路径改用 `os.tmpdir()` 下的绝对路径（currentBase 之外，必然拒绝），
+  断言改为 `ok:false` + 原文件不变 + 清理；不再触发 backup 写盘。
+- 删除本地 5 个残留；下次 sync 用 `removed` 逻辑清除远端 3 个 .bak → 仓库回到 172 文件。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **153/153**（不变）|
+| encoding 测试后项目根残留 | 无（修复前有 2 个 .bak）|
+| 远端仓库文件数 | 175 → 172（本次 sync 删除 3 个 .bak）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.32`（1.17.33 含残留文件，不建议回退到它）
+
+---
+
 ## [1.17.33] — 2026-12-16
 
 ### 一句话
