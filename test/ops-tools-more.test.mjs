@@ -540,6 +540,34 @@ test("ultra_batch plan: preflight 全分支（未知 op / 缺参 / 保护路径 
   assert.equal(batchAction({ cwd: d, action: "nope", operations: [] }).ok, false);
 });
 
+test("ultra_codec: 五种格式往返 + 非法输入拒绝 + uuid + 未知 action/format", async () => {
+  const { codec } = await import("../lib/ops/tools/codec.js");
+  const txt = "你好 🌍 a+b/c?";
+  for (const fmt of ["base64", "base64url", "hex", "url"]) {
+    const e = codec({ action: "encode", format: fmt, input: txt });
+    assert.equal(e.ok, true, fmt);
+    const d = codec({ action: "decode", format: fmt, input: e.result });
+    assert.equal(d.ok, true, fmt);
+    assert.equal(d.result, txt, fmt);
+  }
+  // 非法输入：base64 非 4 倍数/非法字符、hex 奇数/非 hex、url 不完整百分号
+  assert.equal(codec({ action: "decode", format: "base64", input: "abcde" }).ok, false);
+  assert.equal(codec({ action: "decode", format: "base64", input: "@@@@" }).ok, false);
+  assert.equal(codec({ action: "decode", format: "hex", input: "686" }).ok, false);
+  assert.equal(codec({ action: "decode", format: "hex", input: "zz" }).ok, false);
+  assert.equal(codec({ action: "decode", format: "url", input: "%E4%B8" }).ok, false);
+  // 空 base64 解码返回空串；空 encode 报错
+  assert.equal(codec({ action: "decode", format: "base64", input: "" }).result, "");
+  assert.equal(codec({ action: "encode", format: "base64", input: "" }).ok, false);
+  // uuid 只生成
+  const u = codec({ action: "encode", format: "uuid" });
+  assert.match(u.result, /-4[0-9a-f]{3}-[89ab]/);
+  assert.equal(codec({ action: "encode", format: "uuid", input: "x" }).ok, false);
+  assert.equal(codec({ action: "decode", format: "uuid", input: u.result }).ok, false);
+  assert.equal(codec({ action: "encode", format: "nope", input: "x" }).ok, false);
+  assert.equal(codec({ action: "nope", format: "base64", input: "x" }).ok, false);
+});
+
 test("ultra_sh: 超时被终止（timedOut）", async () => {
   const { shAction } = await import("../lib/ops/tools/sh.js");
   const d = sub("t18");

@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.32] — 2026-12-16
+
+### 一句话
+
+`codec.js` 主集分支覆盖 48.33%（测试全在 legacy 目录不计入主集）→ 把关键用例补进主集：五种格式往返、非法输入拒绝、uuid 只生成、未知 action/format、空输入。152/152，分支 63.07→63.67%。
+
+### 缺口
+- `codec.js` 主集分支 48.33%，但 `test/legacy/codec.test.mjs` 已有 7 个完整用例 —— 是测试归属问题（legacy 不进主集覆盖率），不是功能缺口。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 ultracodec 综合测试 → 152 断言：base64/base64url/hex/url 往返（含中文+emoji）、
+  非法输入（base64 非4倍数/非法字符、hex 奇数/非hex、url 不完整百分号）、空 base64 解码/空 encode 拒绝、
+  uuid 只生成（含 v4 格式断言）、未知 action/format 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **152/152**（+1）|
+| `npm run test:coverage` | 行 82.22% / 函数 78.88% / 分支 63.67%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.31`
+
+---
+
 ## [1.17.31] — 2026-12-16
 
 ### 一句话
