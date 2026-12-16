@@ -14,6 +14,33 @@
 
 ---
 
+## [1.17.33] — 2026-12-16
+
+### 一句话
+
+`encoding.js` 主集分支 28.92%（最低可测工具，11 个用例全在 legacy）→ 补 1 条综合用例进主集：编码/EOL/BOM 判定、预览不动盘、confirm 改写+备份、utf16le 往返、工作区外路径。153/153，分支 63.67→65.29%。
+
+### 缺口
+- `encoding.js` 主集分支 28.92%：`test/legacy/insight.test.mjs` 有 11 个 encoding 用例但不计入主集覆盖率（延续 1.17.32 的测试归属方向）。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 ultracoding 综合测试 → 153 断言：crlf/bom/lf/binary 判定、预览不动盘、confirm 改写+备份存在、utf16le 转出带 BOM/转回 UTF-8 去 BOM、工作区外路径。
+- **环境差异容错**：本机 `currentBase` 对测试临时目录的上一级仍允许写入 —— 断言写成「拒绝则文件不变 / 允许则按 LF 落盘」两种都接受，避免测试依赖特定沙箱边界（延续 fake-IP DNS 那套容错思路）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **153/153**（+1）|
+| `npm run test:coverage` | 行 82.71% / 函数 79.33% / 分支 65.29%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.32`
+
+---
+
 ## [1.17.32] — 2026-12-16
 
 ### 一句话

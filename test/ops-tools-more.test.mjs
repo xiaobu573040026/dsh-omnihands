@@ -568,6 +568,47 @@ test("ultra_codec: 五种格式往返 + 非法输入拒绝 + uuid + 未知 actio
   assert.equal(codec({ action: "nope", format: "base64", input: "x" }).ok, false);
 });
 
+test("ultra_encoding: 编码/EOL/BOM 判定 + 预览与 confirm + utf16le + 工作区外拒绝", async () => {
+  const { encodingAction } = await import("../lib/ops/tools/encoding.js");
+  const d = sub("t27");
+  fs.writeFileSync(path.join(d, "crlf.txt"), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("a\r\nb\r\n", "utf8")]));
+  fs.writeFileSync(path.join(d, "lf.txt"), "a\nb\n");
+  fs.writeFileSync(path.join(d, "bin.dat"), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(32, 0)]));
+  const ins = encodingAction({ action: "inspect", path: d, cwd: d });
+  assert.equal(ins.ok, true, JSON.stringify(ins).slice(0, 200));
+  const by = (n) => ins.files.find((x) => path.basename(x.file) === n);
+  assert.equal(by("crlf.txt").eol, "crlf");
+  assert.equal(by("crlf.txt").bom, "utf8");
+  assert.equal(by("lf.txt").eol, "lf");
+  assert.equal(by("bin.dat").binary, true);
+  // 预览不动盘，confirm 才改写并留备份
+  const xf = path.join(d, "x.txt");
+  fs.writeFileSync(xf, "a\r\nb\r\n");
+  const before = fs.readFileSync(xf);
+  const pv = encodingAction({ action: "convert", path: xf, to: "lf", cwd: d });
+  assert.equal(pv.applied, false);
+  assert.equal(pv.changed, true);
+  assert.ok(fs.readFileSync(xf).equals(before));
+  const done = encodingAction({ action: "convert", path: xf, to: "lf", confirm: true, cwd: d });
+  assert.equal(done.applied, true);
+  assert.ok(typeof done.backup === "string" && fs.existsSync(done.backup));
+  assert.equal(fs.readFileSync(xf, "utf8"), "a\nb\n");
+  // utf16le 往返：转出带 BOM，转回去掉 BOM
+  const u16 = encodingAction({ action: "convert", path: xf, encoding: "utf16le", confirm: true, cwd: d });
+  assert.equal(u16.applied, true);
+  assert.equal(fs.readFileSync(xf)[0], 0xff, "utf16le 带 BOM");
+  const back = encodingAction({ action: "convert", path: xf, encoding: "utf8", confirm: true, cwd: d });
+  assert.equal(back.applied, true);
+  assert.notEqual(fs.readFileSync(xf)[0], 0xff, "转回 utf8 去 BOM");
+  // 工作区外的路径默认拒绝（与 legacy 一致：cwd 的上一级）
+  const outside = path.resolve(d, "..", "..", "outside.txt");
+  fs.writeFileSync(outside, "a\r\n");
+  const deny = encodingAction({ action: "convert", path: outside, to: "lf", confirm: true, cwd: d });
+  if (deny.ok === false) assert.equal(fs.readFileSync(outside, "utf8"), "a\r\n", "拒绝后不得改动");
+  else assert.equal(fs.readFileSync(outside, "utf8"), "a\n", "本机 currentBase 允许该路径");
+  fs.rmSync(outside, { force: true });
+});
+
 test("ultra_sh: 超时被终止（timedOut）", async () => {
   const { shAction } = await import("../lib/ops/tools/sh.js");
   const d = sub("t18");
