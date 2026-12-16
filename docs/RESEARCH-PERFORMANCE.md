@@ -1008,3 +1008,23 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 改 `net.isIP(host) ? undefined : host`（域名照旧传）。
 
 **结果**：行 71.44 → **72.59**，函数 66.88 → **68.12**；130/130。
+
+
+---
+
+## 四十五、`sh.js` script 模式执行策略真 bug + `scan.js` 主集综合测试（1.17.17）
+
+**基线**：1.17.16 的 140 断言全量跑时，`ultra_sh` 全流程用例失败：
+`shAction({action:'run', script:'echo from-script'})` → `ok:false, exitCode:1, stderr: 无法加载文件 …未进行数字签名 / UnauthorizedAccess`。
+复现 3/3。根因：`shellSpec` 的 PowerShell `-File` 分支只有 `-NoProfile -NonInteractive -File <path>`，
+缺 `-ExecutionPolicy Bypass`，默认 Restricted 策略拒绝运行临时 `.ps1`。
+
+**修复**：`lib/ops/tools/sh.js` shellSpec — 仅 `-File` 模式追加 `-ExecutionPolicy Bypass`。
+复测 3/3：`ok:true`，stdout `from-script`。
+
+**测试**：`scan.js`（57.79%）主集无直接引用 → 新增 1 条综合测试：
+`globToRegExp`（`*` / `**/` / `?` / `{a,b}` / `[ab]`）、`compileGlobs`（include+exclude / basenameOnly / empty）、
+`collectFiles`（默认剪枝 / includeHidden / includeIgnored / maxFiles / maxDepth / withBytes / targets / staticPrefix）、
+`collectDirs`、`collectFilesAsync`（yields）、`collectDirsAsync`、`readTextStrict`（合法 / 超限 / NUL / 非法 UTF-8）、`atomicWrite`。
+
+**结果**：140/140；行 77.60 → **79.13**，函数 73.87 → **74.65**，分支 57.85 → **58.66**。

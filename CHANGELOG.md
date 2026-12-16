@@ -14,6 +14,40 @@
 
 ---
 
+## [1.17.17] — 2026-12-21
+
+### 一句话
+
+发现并修复真 bug：`sh.js` 的 `script` 模式在 PowerShell 默认执行策略（Restricted）下 100% 失败（`-File` 没带 `-ExecutionPolicy Bypass`，UnauthorizedAccess）。同时给 `scan.js` 补综合主集测试。行 79.13% / 函数 74.65%。
+
+### 缺口（1.17.16 之后）
+
+- `sh.js` `shellSpec`：`-File` 模式 args 只有 `-NoProfile -NonInteractive -File <path>`，没有 `-ExecutionPolicy Bypass` → 默认 Restricted 策略拒绝执行临时 `.ps1`（stderr: 无法加载文件…未进行数字签名 / UnauthorizedAccess）。1.17.16 那条 `ultra_sh` 全流程测试在全量跑时因此失败（复现 3/3）。
+- `scan.js`（57.79%）在主集里无直接引用，只被其它工具间接覆盖。
+
+### Fixed
+
+- `lib/ops/tools/sh.js`：`shellSpec` 在 PowerShell/Pwsh 的 `-File` 模式下追加 `-ExecutionPolicy Bypass`（仅 `-File`，不影响 `-Command`）。修复后 `script` 模式 3/3 成功（stdout `from-script`）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `scan` 综合测试 → 140 断言：`globToRegExp`（`*` / `**/` / `?` / `{a,b}` / `[ab]`）、`compileGlobs`（include+exclude、basenameOnly、empty）、`collectFiles`（默认剪枝、includeHidden/includeIgnored、maxFiles→truncatedBy、maxDepth、withBytes、targets、staticPrefix 起点）、`collectDirs`、`collectFilesAsync`/`collectDirsAsync`（yields 数值）、`readTextStrict`（合法 / 超限 / NUL 二进制 / 非法 UTF-8）、`atomicWrite`。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **140/140**（+1）|
+| `npm run test:coverage` | 行 79.13% / 函数 74.65% / 分支 58.66%（阈值 75 / 70）|
+| `script` 模式复测 | 3/3 ok:true，stdout `from-script` |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.16`
+
+---
+
 ## [1.17.16] — 2026-12-21
 
 ### 一句话
