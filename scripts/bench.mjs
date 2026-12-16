@@ -4,7 +4,7 @@
 // 日志、脱敏），而这些都不是功能。没有基线时，只能靠感觉说「好像变慢了」。
 //
 // 用法：node scripts/bench.mjs [--json]      （DSH_HOME 自动隔离到临时目录）
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -46,6 +46,23 @@ await Promise.all(Array.from({ length: 1000 }, (_, i) => {
 }));
 const concMs = performance.now() - t0;
 rows.push({ name: "bumpStat × 1000（并发排队）", n: 1000, totalMs: +concMs.toFixed(2), perOpUs: +((concMs * 1000) / 1000).toFixed(2) });
+
+// 2000 文件扫描：README「2000 文件扫描」的可复现来源（造树在计时之外）
+const { collectFiles, collectFilesAsync } = await import("../lib/ops/core/scan.js");
+const SCAN_DIR = mkdtempSync(path.join(tmpdir(), "omnihands-scan-bench-"));
+for (let i = 0; i < 2000; i++) writeFileSync(path.join(SCAN_DIR, "f" + i + ".txt"), "x");
+const scanSync = () => collectFiles({ root: SCAN_DIR });
+const scanAsync = () => collectFilesAsync({ root: SCAN_DIR });
+for (let i = 0; i < 3; i++) { scanSync(); await scanAsync(); } // 预热
+let ts0 = performance.now();
+for (let i = 0; i < 10; i++) scanSync();
+const scanSyncMs = (performance.now() - ts0) / 10;
+rows.push({ name: "2000 文件扫描（sync）", n: 10, totalMs: +scanSyncMs.toFixed(2), perOpUs: +(scanSyncMs * 1000).toFixed(2) });
+ts0 = performance.now();
+for (let i = 0; i < 10; i++) await scanAsync();
+const scanAsyncMs = (performance.now() - ts0) / 10;
+rows.push({ name: "2000 文件扫描（async, 让出事件循环）", n: 10, totalMs: +scanAsyncMs.toFixed(2), perOpUs: +(scanAsyncMs * 1000).toFixed(2) });
+rmSync(SCAN_DIR, { recursive: true, force: true });
 
 // 固定开销：safeTool 包装后的纯调用成本（stub execute 直接返回，不含业务逻辑）
 // 这是 README「单次工具调用固定开销」的可复现来源。

@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.39] — 2026-12-16
+
+### 一句话
+
+质量改进（续第 65 节「性能声明证真」）：README「2000 文件扫描 435→313ms（省 121ms）」此前口径不可复现 → 给 `scripts/bench.mjs` 加可复现扫描基准（临时造 2000 文件树，计时外），实测 sync 17.7ms / async 17.0ms；README 改为实测值并标注历史数据不可复现。测试数不变 155/155。
+
+### 缺口
+- README 的「2000 文件扫描 435→313ms」与本机实测（17~24ms）差一个数量级；bench 无对应测量行，无法证真也无法证伪（第 54 节已记为历史数据未核实）。
+
+### Added
+- `scripts/bench.mjs`：新增 `2000 文件扫描（sync）` / `2000 文件扫描（async, 让出事件循环）` 两行基准；造 2000 文件临时树在计时之外，10 次取均值。
+- `README.md`：扫描行改为「历史 435→313ms（口径不可复现）vs 实测 17.7/17.0ms」，复查段注明 bench 来源。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/bench.mjs` | 2000 文件扫描 sync 17.7ms / async 17.0ms |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.38`；本地 `git checkout HEAD~1 -- scripts/bench.mjs README.md` 可还原改动。
+
+---
+
 ## [1.17.38] — 2026-12-16
 
 ### 一句话
