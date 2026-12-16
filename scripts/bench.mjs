@@ -15,6 +15,7 @@ process.env.DSH_HOME = HOME;
 const state = await import("../lib/state.js");
 const guard = await import("../lib/guard.js");
 const history = await import("../lib/history.js");
+const { safeTool } = await import("../lib/ops/index.js");
 
 const rows = [];
 function bench(name, fn, n = 2000) {
@@ -45,6 +46,16 @@ await Promise.all(Array.from({ length: 1000 }, (_, i) => {
 }));
 const concMs = performance.now() - t0;
 rows.push({ name: "bumpStat × 1000（并发排队）", n: 1000, totalMs: +concMs.toFixed(2), perOpUs: +((concMs * 1000) / 1000).toFixed(2) });
+
+// 固定开销：safeTool 包装后的纯调用成本（stub execute 直接返回，不含业务逻辑）
+// 这是 README「单次工具调用固定开销」的可复现来源。
+const stub = safeTool({ name: "ultra_stat", execute: async () => ({ ok: true }) }, null, null);
+for (let i = 0; i < 200; i++) await stub.execute({ paths: ["x"] }); // 预热
+const ts = performance.now();
+const N = 3000;
+for (let i = 0; i < N; i++) await stub.execute({ paths: ["x"] });
+const stubMs = performance.now() - ts;
+rows.push({ name: "safeTool 固定开销（stub）", n: N, totalMs: +stubMs.toFixed(2), perOpUs: +((stubMs * 1000) / N).toFixed(2) });
 
 // 落盘一次，量「flush 的真实代价」
 const tf = performance.now();

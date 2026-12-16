@@ -14,6 +14,35 @@
 
 ---
 
+## [1.17.37] — 2026-12-16
+
+### 一句话
+
+质量改进：README「单次工具调用固定开销约 8µs」此前在 bench 里无对应测量（和「省 121ms」同为不可复现声明）→ 给 `scripts/bench.mjs` 加 `safeTool 固定开销（stub）` 基准（stub execute 直接返回，测纯包装开销），实测 7.41µs，声明成立且可复现。测试数不变 155/155。
+
+### 缺口
+- `scripts/bench.mjs` 热路径有 readState/checkRate/digestArgs/record 等，但 README 的「固定开销 8µs」没有对应基准行 —— 无法证真的性能声明。
+
+### Added
+- `scripts/bench.mjs`：import `safeTool`，用 stub 工具（execute 直接返回 `{ok:true}`）测纯包装开销；
+  3000 次 + 200 次预热，输出 `safeTool 固定开销（stub）` 行。实测 22.22ms/3000 = **7.41µs/次**。
+- `README.md`：固定开销行改为历史 57µs vs 实测 7.41µs（约 7.7×），并在复查段说明 bench 来源。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/bench.mjs` | `safeTool 固定开销（stub）` 3000 次 22.22ms / 7.41µs |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.36`
+
+---
+
 ## [1.17.36] — 2026-12-16
 
 ### 一句话
