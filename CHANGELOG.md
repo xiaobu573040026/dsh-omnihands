@@ -14,6 +14,48 @@
 
 ---
 
+## [1.17.38] — 2026-12-16
+
+### 一句话
+
+质量修复：`bench:register` 基准本身有 bug —— vscode 工具注册是 async 分支，脚本同步读 registry 且 bridge 报 `idle`，导致「全部（96 个）」实际只注册 37 个，均摊算出负数（-0.001 ms/工具）。修后实测 96 工具 1.0ms，README 声明对齐。测试数不变 155/155。
+
+### 缺口（可复现基线）
+
+| 项 | 修前 | 修后 |
+|---|---|---|
+| 「全部」注册数 | 37（vscode 侧 0 个）| **96** |
+| 「全部」耗时 | 0.4 ms（假的）| 1.0 ms |
+| 每次注册均摊 | **-0.001 ms/工具**（负数）| 0.016 ms/工具 |
+
+### 根因
+
+- `lib/index.js:364-372`：vscode 工具在 `void (async () => { await bridge.connect(); if connected syncVscodeTools() })()` 里注册；
+  `bench-register.mjs` 的 `once()` 在 `apply()` 同步返回后立刻读 `registry.length`，async 分支还没跑。
+- `makeBridge` 的 `connect`/`status` 返回 `idle` 而非 `connected`，即使等了也不进注册分支。
+- 均摊用 `(full - plain) / vsNames.length`，full<plain 时为负 —— 基准设计错误。
+
+### Fixed
+
+- `scripts/bench-register.mjs`：bridge 报 `connected`；`once()` 改 async + `await setImmediate` 等注册落地；所有调用改 `await once()`；
+  均摊改为 `full / vsNames.length` 并标注含本地注册。
+- `README.md`：注册基准数字 1.2ms → 实测 1.0ms，注明修前只测到 37。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run bench:register` | 全部 96 个 / 1.0 ms / 均摊 0.016 ms |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.37`
+
+---
+
 ## [1.17.37] — 2026-12-16
 
 ### 一句话

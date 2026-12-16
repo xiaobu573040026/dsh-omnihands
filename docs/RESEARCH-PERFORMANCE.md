@@ -1399,3 +1399,29 @@ withAudit 包 ultra_db 自动记账 / 包 ultra_regex 抛错兜住 ok:false+reas
 **边界**：「省 121ms」仍未处理 —— bench 已不含 2000 文件扫描项，历史数据无当前复现路径，按 D2 保留为未核实。
 
 **结果**：155/155 不变；check 86 文件通过；bench 新增一行可复现基准。
+
+---
+
+## 六十六、基准脚本自身的 bug：bench:register 只测到 37 个工具（1.17.38）
+
+**发现**：续第 65 节「性能声明证真」方向，跑 `bench:register` 核对 README「96 工具 1.2ms」。
+输出「全部（96 个）」的注册数却是 **37**，每次均摊 **-0.001 ms/工具**（负数）—— 基准脚本本身错了。
+
+**基线（修前 → 修后）**：
+
+| 项 | 修前 | 修后 |
+|---|---|---|
+| 「全部」注册数 | 37 | 96 |
+| 「全部」耗时 | 0.4 ms | 1.0 ms |
+| 均摊 | -0.001 ms/工具 | 0.016 ms/工具 |
+
+**根因链**：lib/index.js 的 vscode 工具注册在 `void(async()=>{ await bridge.connect(); if connected syncVscodeTools() })()` 里；
+基准的 `once()` 同步读 registry（async 分支未落地）+ makeBridge connect 报 `idle`（不进注册分支）+ 均摊用 full-plain（可为负）。
+
+**修复**：bridge 报 connected；once 改 async + 等 setImmediate；await 所有调用；均摊改 full/59。
+修后实测 96 工具 1.0ms，与 README 原声明 1.2ms 同量级，声明成立（数值按实测更新）。
+
+**方法论（A2 再证真）**：证真性能声明时，先验证「测量工具本身」是否正确 —— 错基准比无基准更危险，
+因为它给出一个看似可信的错误数字（0.4ms / -0.001ms）。这和「测试自身污染仓库」（第 62 节）同属「工具链自检」类问题。
+
+**结果**：155/155 不变；check 86 文件通过；注册基准从假的 37 修到真实 96。
