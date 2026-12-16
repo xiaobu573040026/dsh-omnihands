@@ -14,6 +14,32 @@
 
 ---
 
+## [1.17.46] — 2026-12-16
+
+### 一句话
+修复两个"点了启动但没生效"故障：①关闭的组里启用单个工具时开关弹回；②插件重启/HMR 后面板偶发英文。159/159 测试 + selfcheck + 布局门禁全绿。
+
+### Fixed
+- `lib/client.src.js` `toggleTool`：在关闭的组里启用单个工具时，仅翻 `disabledTools` 会被服务端 `snapshot()` 的 `groups[group] !== false` 覆盖，乐观更新亮一下后 reload 弹回（用户看到的"点了启动开关不亮"）。修法：启用时若父组关闭，先追加 `setVscodeGroup`/`setGroup` 启用父组，并同步乐观状态。
+  证据：`test/client-slots.test.mjs` 新增结构断言；collaborate 组默认关闭含 17 个工具，96-17=79 正是用户看到的"79 个能启动"。
+  原因：组级开关与单工具开关是 AND 关系，UI 此前只改后者。
+  影响：关闭组里点启用工具现在会连带启用该组（符合用户意图）；不影响其他组。
+- `lib/client.src.js` i18n：旧实现只在插件 `apply(ctx)` 时读一次宿主 locale；DSH 重启/HMR 后面板重建，若 locale 服务尚未就绪或 `locale/change` 事件早于监听注册，就永久退回 `navigator.language`（英文系统→全英文）。修法：模块级存 `I18N.svc`，Panel 挂载时 `syncLocaleFromHost()` 主动补读一次。
+  证据：`test/client-slots.test.mjs` 新增延迟同步测试（模拟事件丢失后主动同步恢复中文/en）。
+  影响：仅语言初始化时机，不改文案；拿不到服务时保持现状不误切。
+
+### 验证（实测）
+- `npm test` → 159/159 通过（含 2 条新回归测试）
+- `npm run check` → 86 文件语法全过
+- `npm run selfcheck` → 0 问题；`npm run check:layout` → PASS
+- 实测环境：DSH 0.3.0-rc.2 / Windows 11（面板行为待重启后人工确认）
+
+### 回退
+- `git checkout v1.17.45`；或从 release 附件装 1.17.45。
+- 本次只改 `lib/client.src.js` 及其构建产物 `lib/client.js`，状态文件结构未变，无需迁移。
+
+---
+
 ## [1.17.45] — 2026-12-16
 
 ### 一句话

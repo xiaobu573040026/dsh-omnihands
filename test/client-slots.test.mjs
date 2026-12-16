@@ -159,3 +159,30 @@ test("client.js 与 client.src.js 同步（build 结果逐字节一致）", () =
   const actual = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
   assert.equal(actual, built, "lib/client.js 与 build(client.src.js + ui.css) 不一致 —— 改 lib/client.src.js 后跑 npm run build");
 });
+
+// 2026-12-16 v1.17.46 回归：两个「点了没反应」故障
+test("i18n：syncLocaleFromHost 在面板挂载时补读宿主语言（修复重启/HMR 偶发英文）", () => {
+  let cur = "zh-CN";
+  const m = mountClient({ locale: { getLocale: () => cur } });
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+  assert.equal(typeof m.built.__i18n.syncLocaleFromHost, "function", "syncLocaleFromHost 未暴露");
+  // 模拟宿主语言已切到 en，但 locale/change 事件早于面板挂载丢失：
+  // 主动同步一次应能补上，界面不再停在英文之外的错误语言
+  cur = "en-US";
+  m.built.__i18n.syncLocaleFromHost();
+  assert.equal(m.built.__i18n.T("总览"), "Overview");
+  // 反向：宿主切回中文，同步后恢复中文
+  cur = "zh-CN";
+  m.built.__i18n.syncLocaleFromHost();
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+});
+
+test("toggleTool：在关闭的组里启用工具时追加组启用 op（修复开关弹回）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  // 结构断言：toggleTool 内必须先根据父组 enabled 追加 setVscodeGroup/setGroup，再发 setVscodeTool
+  assert.match(src, /if \(next && tool\.enabled === false\)/, "缺少组联动触发条件");
+  assert.match(src, /setVscodeGroup[\s\S]{0,200}enabled: true/, "缺少启用父组的操作");
+  const setToolAt = src.indexOf("setVscodeTool\", name: tool.name");
+  const setGroupAt = src.indexOf("setVscodeGroup\", group: parent.id");
+  assert.ok(setGroupAt > 0 && setToolAt > 0 && setGroupAt < setToolAt, "组启用 op 必须在工具 op 之前");
+});
