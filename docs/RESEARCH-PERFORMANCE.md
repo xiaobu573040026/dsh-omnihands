@@ -1500,3 +1500,25 @@ CHANGELOG 写明版本回退 + 显式开启组两条恢复路径。
   不会在发布时静默改写面板产物（第 65 节 i18n 事故的前提条件已固化成测试）。
 
 **结果**：156/156 不变；发布链路三处声明全部对齐。
+
+---
+
+## 七十一、假门禁：check:layout 只生成文件不执行断言（1.17.43）
+
+**发现**：核对健康体检输出时发现 npm run check:layout 只打印「已生成 .scroll-test.html」，
+读源码确认它从未加载页面、也没读 RESULT —— 一个声称验证滚动布局、实际空跑的门禁。
+
+**背景**：这个检查的存在意义是 1.2.5 事故（面板滚不动，因为预览自身用 height:100vh 掩盖了宿主 overflow:hidden）。
+空跑意味着同类事故还会靠人工发现。
+
+**修复**：复用 bench-cdp 的无头 Edge + CDP（独立端口 9344 / profile），
+加载生成的 HTML，用 Runtime.evaluate 读 #selfcheck 容器的文本，PASS 才 exit 0。
+
+**证真**：正常 view.overflowY=auto / scrollHeight 688 > clientHeight 275 / RESULT=PASS / exit 0。
+**证伪（两次）**：第一次误破坏 .oh-body 的 overflow-y:auto，仍 PASS —— 因为断言测的是 .oh2-view，
+这次假证伪反过来印证断言目标正确；第二次破坏 .oh2-view 的 overflow:auto，scrollable=false / RESULT=FAIL / exit 1。
+
+**方法论（A2/D4）**：修完门禁必须做证伪（故意制造缺陷看它是否拦截），否则只是看起来能跑。
+证伪第一次失败时先怀疑观察方法（改错了元素），而不是怀疑门禁失效。
+
+**结果**：156/156 不变；check:layout 从假门禁变成真门禁。

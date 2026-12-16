@@ -14,6 +14,40 @@
 
 ---
 
+## [1.17.43] — 2026-12-16
+
+### 一句话
+
+修一个假门禁：`scripts/scroll-test.mjs`（`npm run check:layout`）此前只生成带断言脚本的 HTML 就退出，
+从未在无头浏览器里执行、也没读 RESULT —— 面板滚动布局从未被真正验证。补上 CDP 执行+判定后，
+证真 PASS/exit 0、证伪（破坏 `.oh2-view{overflow:auto}`）FAIL/exit 1。156/156 不变。
+
+### 缺口（可复现）
+
+- 脚本第 67 行只 `console.log("已生成 .scroll-test.html")`，没有任何代码加载页面或读断言结果；
+- 注释却写「布局自检：注入断言脚本，读结论」—— 声明与实现漂移（同类第 4 次）。
+- 后果：1.2.5 的「面板滚不动」事故靠人工发现，本应防它的门禁实际是空跑。
+
+### Fixed
+- `scripts/scroll-test.mjs`：复用 bench-cdp 的无头 Edge + CDP（独立端口 9344），加载生成的 HTML，
+  `Runtime.evaluate` 读 `#selfcheck`，含 `RESULT=PASS` 才 exit 0，否则 exit 1；找不到浏览器/端口起不来也 fail。
+- 修 `fs.mkdirSync` → 具名 `mkdirSync`（脚本原本只具名 import）。
+
+### 验证（A2 再证真 + 证伪）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 正常 `node scripts/scroll-test.mjs` | `view.overflowY=auto`、`RESULT=PASS`、exit 0 |
+| 证伪：`.oh2-view` overflow:auto→hidden | `scrollable=false`、`RESULT=FAIL`、exit 1 |
+| `npm test` | 156/156（不变）|
+| preflight | 5 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.42`；本地备份 `.tmp-scroll-test.bak-1.17.42` 可还原（发布后清理）。
+
+---
+
 ## [1.17.42] — 2026-12-16
 
 ### 一句话

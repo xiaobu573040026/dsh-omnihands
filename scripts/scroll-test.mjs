@@ -7,7 +7,8 @@
 //
 // 用法：node scripts/scroll-test.mjs  （需先 npm run build && node scripts/preview.mjs）
 //      或 npm run check:layout（会先重建再自检）
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,5 +64,48 @@ setTimeout(check, 60);
 </script>
 `;
 const page = preview.replace("</body>", probe + "\n</body>");
-writeFileSync(path.join(ROOT, ".scroll-test.html"), page, "utf8");
-console.log("已生成 .scroll-test.html（源：.preview.html，已确认含宿主约束）");
+const pagePath = path.join(ROOT, ".scroll-test.html");
+writeFileSync(pagePath, page, "utf8");
+
+// 2026-12-16 修复：此前只生成 HTML 就退出，从未真正执行断言 —— 假门禁。
+// 复用 bench-cdp 的无头 Edge + CDP，加载页面读 #selfcheck 的 RESULT。
+const EDGE = [process.env.OMNIHANDS_EDGE,
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].find((p) => p && existsSync(p));
+if (!EDGE) { console.error("找不到 Edge/Chrome，无法执行布局自检"); process.exit(1); }
+const PORT = Number(process.env.OMNIHANDS_LAYOUT_CDP_PORT || 9344);
+const profile = path.join(ROOT, ".tmp-layout-profile");
+mkdirSync(profile, { recursive: true });
+const child = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=" + PORT, "--user-data-dir=" + profile, "about:blank"], { stdio: "ignore", windowsHide: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let exitCode = 1;
+try {
+  let ok = false;
+  for (let i = 0; i < 60 && !ok; i++) { await sleep(300); try { const r = await fetch("http://127.0.0.1:" + PORT + "/json/version"); ok = r.ok; } catch {} }
+  if (!ok) throw new Error("CDP 端口没起来");
+  let tab = null;
+  for (let i = 0; i < 10 && !tab; i++) { const r = await fetch("http://127.0.0.1:" + PORT + "/json/new?about:blank", { method: "PUT" }); if (r.ok) tab = await r.json(); else await sleep(300); }
+  if (!tab) throw new Error("/json/new 失败");
+  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("ws error")); });
+  let seq = 0; const pending = new Map();
+  ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.rec(m.result); } };
+  const send = (method, params = {}) => new Promise((rec, rej) => { const id = ++seq; pending.set(id, { rec, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  await send("Runtime.enable");
+  await send("Page.navigate", { url: "file:///" + pagePath.replace(/\\/g, "/") });
+  let text = "";
+  for (let i = 0; i < 100 && !text.includes("RESULT="); i++) {
+    await sleep(50);
+    const r = await send("Runtime.evaluate", { expression: "document.getElementById('selfcheck')?.textContent || ''", returnByValue: true });
+    text = r.result?.value || "";
+  }
+  console.log(text || "(无断言输出)");
+  if (text.includes("RESULT=PASS")) exitCode = 0;
+  ws.close();
+} catch (e) {
+  console.error("布局自检执行失败：" + String(e && e.message || e));
+} finally {
+  child.kill();
+}
+process.exit(exitCode);
