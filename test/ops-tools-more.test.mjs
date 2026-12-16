@@ -496,6 +496,50 @@ test("ultra_sh prune: 清理过期作业元数据但不碰运行中的作业", a
   assert.equal(pr2.ok, true);
 });
 
+test("ultra_batch plan: preflight 全分支（未知 op / 缺参 / 保护路径 / 符号链接 / 目录 / 同目标冲突）", async () => {
+  const { batchAction } = await import("../lib/ops/tools/pathop.js");
+  const d = sub("t26");
+  fs.writeFileSync(path.join(d, "s.txt"), "s");
+  fs.writeFileSync(path.join(d, "t.txt"), "t");
+  fs.mkdirSync(path.join(d, "dv"), { recursive: true });
+  try { fs.symlinkSync(path.join(d, "s.txt"), path.join(d, "link.txt")); } catch { /* 无权限则跳过 */ }
+  const ops = [
+    { op: "nope", path: "s.txt", to: "x" },          // 未知 op
+    { op: "copy" },                                    // 缺 path + 缺 to
+    { op: "copy", path: "s.txt" },                    // 缺 to
+    { op: "copy", path: "nope.txt", to: "x" },       // 源不存在
+    { op: "copy", path: "dv", to: "x" },             // 目录 copy 需 recursive
+    { op: "remove", path: "dv" },                     // 删除目录需 recursive
+    { op: "copy", path: "s.txt", to: "t.txt" },      // 目标已存在
+    { op: "copy", path: "s.txt", to: "same.txt" },   // 同目标冲突（与下一项）
+    { op: "copy", path: "s.txt", to: "same.txt" },   // 同目标冲突
+    { op: "copy", path: "s.txt", to: "ok.txt" },     // 干净项
+  ];
+  const plan = batchAction({ cwd: d, action: "plan", operations: ops });
+  assert.equal(plan.ok, false, "有错误操作时 plan 应 ok:false");
+  assert.ok(plan.preflight.length === ops.length);
+  const errs = plan.preflight.map((r) => r.errors.join(" "));
+  assert.match(errs[0], /未知 op/);
+  assert.match(errs[1], /缺少 path/);
+  assert.match(errs[1], /缺少 to/);
+  assert.match(errs[2], /缺少 to/);
+  assert.match(errs[3], /源不存在/);
+  assert.match(errs[4], /recursive/);
+  assert.match(errs[5], /recursive/);
+  assert.match(errs[6], /目标已存在/);
+  assert.equal(errs[7], "", "先到的一项无 error");
+  assert.match(errs[8], /同一目标/);
+  assert.equal(plan.preflight[9].ok, true, "干净项应通过");
+  assert.ok(plan.preflight[7].warnings.some((w) => /先到先得/.test(w)), "先到的一项应有 warning");
+  // 保护路径：protect 前缀命中
+  const prot = batchAction({ cwd: d, action: "plan", operations: [{ op: "copy", path: "s.txt", to: "p.txt" }], protect: ["p.txt"] });
+  assert.match(prot.preflight[0].errors.join(" "), /保护路径/);
+  // 缺 operations / 路径越界 root / 未知 action
+  assert.equal(batchAction({ cwd: d, action: "plan" }).ok, false);
+  assert.equal(batchAction({ cwd: d, action: "plan", operations: [], root: "rel" }).ok, false);
+  assert.equal(batchAction({ cwd: d, action: "nope", operations: [] }).ok, false);
+});
+
 test("ultra_sh: 超时被终止（timedOut）", async () => {
   const { shAction } = await import("../lib/ops/tools/sh.js");
   const d = sub("t18");

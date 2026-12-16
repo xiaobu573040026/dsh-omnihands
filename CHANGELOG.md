@@ -14,6 +14,34 @@
 
 ---
 
+## [1.17.31] — 2026-12-16
+
+### 一句话
+
+`pathop.js` 分支覆盖 29.84%（最低）→ 补 1 条 `ultra_batch plan` 的 preflight 全分支测试：未知 op / 缺 path / 缺 to / 源不存在 / 目录需 recursive / 目标已存在 / 同目标冲突（先到 warning + 后到 error）/ 保护路径 / 缺 operations / 非法 root / 未知 action。151/151，分支 61.99→63.07%。
+
+### 缺口
+- `pathop.js` 分支覆盖 29.84%：`preflight` 的十余条校验分支在现有测试里几乎没覆盖。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 151 断言，逐条锁定 preflight 的 errors/warnings 文案。
+- **测试设计证伪**：先到项 warning 文案是「本轮另有操作也指向 X（先到先得）」而非「同一目标」——
+  第一次断言用错正则导致假失败，改 `/先到先得/` 后通过；error 文案才是「本轮多个操作指向同一目标」。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **151/151**（+1）|
+| `npm run test:coverage` | 行 82.05% / 函数 78.88% / 分支 63.07%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.30`
+
+---
+
 ## [1.17.30] — 2026-12-16
 
 ### 一句话
