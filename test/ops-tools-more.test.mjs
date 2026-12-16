@@ -734,3 +734,47 @@ test("ultra_archive: isInside 边界 / create→list→extract / zip-slip 拒绝
   assert.match(String(blocked.reason), /越界|zip-slip/);
   assert.equal((await archiveAction({ action: "nope", cwd: d, file: "a.tar" })).ok, false);
 });
+
+test("ultra_result: fields 投影 / page 字节预算 / list / prune / 过期 / 未知 action", async () => {
+  const { resultAction } = await import("../lib/ops/tools/result.js");
+  const d = sub("t24");
+  assert.equal(resultAction({ cwd: d, action: "put" }).ok, false);
+  assert.equal(resultAction({ cwd: d, action: "nope" }).ok, false);
+  // fields 投影：put 时只保留指定键，缺键补 null
+  const pj = resultAction({ cwd: d, action: "put", items: [{ a: 1, b: 2 }, { a: 3 }], fields: ["a", "c"] });
+  assert.equal(pj.ok, true, JSON.stringify(pj).slice(0, 200));
+  const pg = resultAction({ cwd: d, action: "page", id: pj.id });
+  assert.equal(pg.ok, true);
+  assert.deepEqual(pg.items[0], { a: 1, c: null });
+  assert.deepEqual(pg.items[1], { a: 3, c: null });
+  // page offset / limit → nextOffset
+  const big = resultAction({ cwd: d, action: "put", items: [1, 2, 3, 4, 5] });
+  const pg2 = resultAction({ cwd: d, action: "page", id: big.id, limit: 2 });
+  assert.equal(pg2.returned, 2);
+  assert.equal(pg2.nextOffset, 3);
+  assert.equal(pg2.truncated, true);
+  // byte-budget 截断：单条很大，maxBytes 512 → 只返回 1 条后 cut
+  const huge = resultAction({ cwd: d, action: "put", items: [{ x: "y".repeat(1500) }, { x: "z".repeat(1500) }] });
+  const pg3 = resultAction({ cwd: d, action: "page", id: huge.id, maxBytes: 512, limit: 10 });
+  assert.equal(pg3.returned >= 1, true);
+  assert.equal(String(pg3.truncatedBy).includes("byte-budget"), true, JSON.stringify(pg3.truncatedBy));
+  // list：put 后的结果都在列表里
+  const ls = resultAction({ cwd: d, action: "list" });
+  assert.equal(ls.ok, true);
+  assert.ok(ls.count >= 3, "list 应至少含 3 条");
+  assert.ok(ls.results.every((r) => typeof r.bytes === "number"));
+  // 过期：ttlMs 0 → 立即过期，page 拒绝且清理
+  const exp = resultAction({ cwd: d, action: "put", items: [{ q: 1 }], ttlMs: 0 });
+  const pgExp = resultAction({ cwd: d, action: "page", id: exp.id });
+  assert.equal(pgExp.ok, false);
+  assert.match(String(pgExp.reason), /过期/);
+  // 另造一个过期条目（不先 page，留给 prune 清）
+  const exp2 = resultAction({ cwd: d, action: "put", items: [{ q: 2 }], ttlMs: 0 });
+  const pr = resultAction({ cwd: d, action: "prune" });
+  assert.equal(pr.ok, true);
+  assert.ok(pr.pruned >= 1, "prune 应至少清 1 条过期（exp2 " + exp2.id + "）");
+  // release 不存在 → released:false 但仍 ok
+  const rel = resultAction({ cwd: d, action: "release", id: "not-exist" });
+  assert.equal(rel.ok, true);
+  assert.equal(rel.released, false);
+});

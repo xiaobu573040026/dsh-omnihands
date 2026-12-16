@@ -1219,3 +1219,18 @@ tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍 source=cim 且返�
 按 D2「未核实」保留，不臆改（交接记录曾提醒此处 121/122 反复误改）。
 
 **结果**：无代码变更；文档 2 处陈旧记录修正。
+
+---
+
+## 五十五、`result.js` 76.63%：fields 投影 / 字节预算 / list / prune / 过期（1.17.27）
+
+**基线**：`result.js` 行 76.63% / 函数 64.29% —— 主集只有 put→page→release。
+
+**测试**：fields 投影（缺键补 null）；page offset/limit → nextOffset；byte-budget(512) → truncatedBy 含 byte-budget；
+list（put 后在列、bytes 数值）；过期 ttlMs 0 → page 拒且 reason 含过期；
+另造过期条目 → prune 清 ≥1（独立于 page 的清理路径）；release 不存在 → released:false 但 ok。
+
+**证伪细节**：第一次写测试时 prune 断言失败 —— 原因是前面 page 访问过期条目时已顺带删掉（result.js:112）。
+这说明 page 与 prune 两条过期清理路径都生效，测试改为「另造一个不先 page 的过期条目」验证 prune 独立路径。
+
+**结果**：148/148；行 81.64% / 函数 78.20% / 分支 61.32%。

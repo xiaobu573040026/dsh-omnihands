@@ -14,6 +14,39 @@
 
 ---
 
+## [1.17.27] — 2026-12-16
+
+### 一句话
+
+`result.js` 76.63% / 函数 64.29% → 补 1 条主集测试：fields 投影、page 字节预算/offset/limit、list、prune、过期清理、未知 action。148/148，行 81.64% / 函数 78.20%。
+
+### 缺口
+- `result.js`：主集只有 put→page→release；`list`/`prune`/fields 投影/byte-budget 截断/过期分支从未测。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 148 断言：
+  - put 缺 items / 未知 action 拒绝；
+  - fields 投影：只留指定键、缺键补 null；
+  - page offset/limit → nextOffset/truncated；byte-budget(512) → truncatedBy 含 byte-budget；
+  - list：put 后在列、bytes 为数值；
+  - 过期：ttlMs 0 → page 拒且 reason 含过期（顺带印证 page 的过期清理）；
+  - 另造过期条目 → prune 至少清 1 条（验证 prune 独立于 page 的清理路径）；
+  - release 不存在 → released:false 但 ok:true。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **148/148**（+1）|
+| `npm run test:coverage` | 行 81.64% / 函数 78.20% / 分支 61.32%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.26`
+
+---
+
 ## [1.17.26] — 2026-12-16
 
 ### 一句话
