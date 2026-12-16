@@ -920,6 +920,12 @@ test("坏 state.json：退回默认值 + 保留原文件 + 写 error log（子�
 // 省略/异常/非 true 一律 exclusive（独占屏障）。我们之前一个都没声明 →
 // 96 个工具全部串行，模型并行发起也只是排队。这组断言锁住这个契约。
 
+test("ultra_audit 不是只读/并行：action=record 会写 audit.jsonl（1.17.49）", () => {
+  const risk = riskOf("ultra_audit", { danger: false, kind: "ops" });
+  assert.equal(risk.hints.readOnlyHint, false, "ultra_audit 有 record 写盘，不能声明只读");
+  assert.equal(risk.hints.readOnlyHint === true, false, "只读声明会被 isConcurrencySafe 继承进并行组");
+});
+
 test("只读工具 opt-in 并行，写工具保持 exclusive，且分类器纯同步不抛错", () => {
   const defs = new Map();
   const fakeScoped = {

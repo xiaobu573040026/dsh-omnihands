@@ -1586,3 +1586,29 @@ README 这些数字无误 —— 检查失败先怀疑观察方法（D4）：最
 **回归纪律**：建立 work/refs/REGRESSION-BASELINE.md，区分稳定判据（测试数/行函数覆盖率/门禁 exit）与不稳定项（分支覆盖率波动 66.6~66.9）。改动前后全量对比，所有稳定判据未下降才交付。
 
 **结果**：163/163，行 83.33 / 函数 79.79，5 关全过。
+
+---
+
+## 七十六、只读契约修复：ultra_audit 写盘却声明只读可并行（1.17.49）
+
+**发现（1.17.48 四维度审查 audit-tools）**：`READ_ONLY_TOOLS` 含 `ultra_audit` → `readOnlyHint=true` →
+`index.js:159` `concurrencySafe = risk.hints.readOnlyHint === true` → 进并行组；但 `action=record`（confirm:true）
+会 `appendFileSync` 写 `.ops-ultra/audit.jsonl`。同类先例（ultra_clip/ultra_proc/ultra_http/ultra_test）都移出了只读。
+
+**上轮为何记录不改**：怕动 19 这个数字破坏既有断言。本轮核查：`omnihands.test.mjs:961-967` 是自洽断言
+（并行数 = 只读数，不拍数字），移除不会失败；只有 `ops-readonly-smoke.test.mjs:23` 的 `>=19` 需改 `>=18`。
+影响面清晰后动手：catalog 移出 + README 表（本地只读 19→18、本地写 18→19）+ package description
+（49/96→48/96，顺带修过期的「155 断言」→164）+ 测试断言 + 新回归测试（ultra_audit 非只读/并行，含证伪）。
+
+**回归测量的坑（本轮新教训）**：移除后测试数 163→164 且全过，但覆盖率复测发现**函数覆盖率 79.64→79.48**（稳定）。
+用「临时放回 ultra_audit」做同状态对照得到 79.64 → 确认是真降不是波动。定位到 `lib/ops/index.js:357`
+`execute: (args) => auditAction(args)`：原来 ops-readonly-smoke 遍历 READ_ONLY 会调它，移出后没人调。
+在 ops-tools-more 的 ultra_audit 测试补一次真实 `TOOLS` 的 `execute` 调用 → 79.64 恢复。
+
+**方法论**：改「集合成员 / 配置项」也会改变测试遍历路径 → 覆盖率会真变；回归对比不能只看「测试全过」，
+要分维度（测试数 / 行 / 函数）对比，对小数值变化先用**同状态对照实验**区分波动与回归。
+
+**复核撤回**：guard `checkRate` 的「拒绝也计数」不是 bug —— 固定窗口「尝试计数」限流（窗口内最多 limit 次尝试），
+already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
+
+**结论**：164/164，行 83.32 / 函数 79.64（连续复测稳定），5 关门禁全过。

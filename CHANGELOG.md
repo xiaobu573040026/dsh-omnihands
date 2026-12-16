@@ -14,6 +14,51 @@
 
 ---
 
+## [1.17.49] — 2026-12-17
+
+### 一句话
+
+只读契约修复：`ultra_audit` 的 `action=record` 会写 `.ops-ultra/audit.jsonl`，却被声明为只读并进入并行组（`isConcurrencySafe` 继承 `readOnlyHint`）。移出 `READ_ONLY_TOOLS`（本地只读 19→18，可并行 49→48），同步 README / package description / 测试断言。164/164。
+
+### 根因（1.17.48 四维度审查 audit-tools 发现）
+
+- `lib/catalog.js` `READ_ONLY_TOOLS` 含 `ultra_audit`；`riskOf` 因此给 `readOnlyHint=true`；
+- `lib/index.js:159` `concurrencySafe = risk.hints.readOnlyHint === true` → `isConcurrencySafe()` 返回 true → 进入并行组；
+- 但 `auditAction` 的 `action=record`（confirm:true）会 `audit.record` → `mkdirSync + appendFileSync` 写盘；
+- 同类先例（ultra_clip / ultra_proc / ultra_http / ultra_test 有写能力被移出只读）→ 同一处理。默认 `action=query` 只读语义不变，只是不再声明「只读可并行」。
+
+### 改动
+
+- `lib/catalog.js`：`READ_ONLY_TOOLS` 移除 `ultra_audit`（19→18），注释写明原因。
+- `README.md`：并发表 本地只读 **19**→**18**、本地写/命令/破坏性 18→**19**；测试数 163→164；覆盖率行 83.32 / 函数 79.64 / 分支 66.60。
+- `package.json` description：可并行 49/96→**48/96**（本地只读 19→18）；顺带把过期「155 断言」→**164 断言**。
+- `test/ops-readonly-smoke.test.mjs`：`>= 19`→`>= 18`。
+- `test/omnihands.test.mjs`：新增「ultra_audit 不是只读/并行」回归测试。
+- `test/ops-tools-more.test.mjs`：ultra_audit 测试补一次真实 `TOOLS` 的 `execute` 调用（移出只读后 ops-readonly-smoke 不再遍历它，会少覆盖 1 个函数 → 函数覆盖率 79.64→79.48；补回后 79.64）。
+- `work/refs/REGRESSION-BASELINE.md`：更新到 1.17.49 基线并补历史。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 改动前基线 | 163/163、行 83.32、函数 79.64 |
+| 改动后 | 164/164、行 83.32、函数 79.64（连续复测稳定） |
+| 证伪：把 ultra_audit 放回只读 | 新回归测试 FAIL（fail 1）|
+| 还原 | 164/164 PASS |
+| 对照实验 | 改动前状态同样测 79.64；确认 79.48 是移出只读导致少覆盖 execute 包装，补调后恢复 |
+| 5 关门禁 | 全过 exit 0；check:layout RESULT=PASS |
+
+### 已知限制（本轮仍不动，避免行为变更）
+- `applyOps` 未严格校验 `enabled` 类型（"false" 字符串被当 true）：UI 只发布尔值，改服务端校验会改变 API 行为，记录待评估。
+- guard 的 `checkRate` 为「尝试计数式限流」（窗口内最多 limit 次尝试）——经复核是设计语义而非 bug，不改；上轮子代理的「拒绝计数污染」判断撤回。
+- 跨进程 `patchState` 无锁：同进程同步调用不受影响；多进程同写为已知限制。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.48`；本地 .tmp-*.bak-1.17.48 可还原本轮改动文件。
+
+---
+
 ## [1.17.48] — 2026-12-16
 
 ### 一句话

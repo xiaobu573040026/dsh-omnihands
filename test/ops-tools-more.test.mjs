@@ -623,6 +623,14 @@ test("ultra_audit/withAudit: query/record/confirm 拒绝/未知 action + 自动�
   assert.equal(auditAction({ cwd: d, action: "record", tool: "x" }).ok, false);
   // audit: 未知 action
   assert.equal(auditAction({ cwd: d, action: "nope" }).ok, false);
+  // 1.17.49：ultra_audit 移出只读列表后，ops-readonly-smoke 不再遍历它的 execute；
+  // 这里补一次真实 TOOLS 注册的 execute 调用，保持该包装函数仍被覆盖。
+  {
+    const { TOOLS: OPS_TOOLS } = await import("../lib/ops/index.js");
+    const auditTool = OPS_TOOLS.find((t) => t.name === "ultra_audit");
+    assert.equal(typeof auditTool.execute, "function");
+    assert.equal(auditTool.execute({ cwd: d, action: "query" }).ok, true);
+  }
   // query 空库（可能已有其它测试的审计，不断言 count）
   const q = auditAction({ cwd: d, action: "query" });
   assert.equal(q.ok, true);

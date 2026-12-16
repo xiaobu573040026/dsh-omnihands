@@ -2,7 +2,7 @@
 //
 // 缺口：覆盖率基线 45.41%（node --experimental-test-coverage，46 文件），
 // lib/ops/tools/* 大多 8-30% —— 这些工具的 execute 路径「只注册、未执行」。
-// 探针实测：19 个只读工具用 {} 调用全部返回结构化对象、无异常。
+// 探针实测：18 个只读工具（个；1.17.49 ultra_audit 移出，record 会写盘）用 {} 调用全部返回结构化对象、无异常。
 // 本测试把这条行为锁住：缺必填参数必须给 ok:false + reason（而不是 TypeError 崩溃）。
 //
 // 注意：只读列表来自 riskOf(name).hints.readOnlyHint，与 catalog 同源；
@@ -19,8 +19,8 @@ const NEEDS_ARG = new Set([
   "ultra_diff", "ultra_glob", "ultra_grep", "ultra_table", "ultra_codec",
 ]);
 
-test("只读 ops 工具 >= 19 个且都有 execute", () => {
-  assert.ok(READ_ONLY.length >= 19, "只读工具只剩 " + READ_ONLY.length + " 个");
+test("只读 ops 工具 >= 18 个且都有 execute", () => {
+  assert.ok(READ_ONLY.length >= 18, "只读工具只剩 " + READ_ONLY.length + " 个");
   for (const tool of READ_ONLY) {
     assert.equal(typeof tool.execute, "function", tool.name + " 没有 execute");
   }
