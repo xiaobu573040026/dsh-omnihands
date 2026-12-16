@@ -14,6 +14,37 @@
 
 ---
 
+## [1.17.29] — 2026-12-16
+
+### 一句话
+
+覆盖率门禁 79 / 75 → **80 / 77**（实测行 81.91% / 函数 78.69%）。测试未变，149/149。同时完成战略复检：剩余未覆盖集中在三类不可/不宜改的缺口。
+
+### Changed
+- `package.json` `test:coverage`：`--test-coverage-lines=79` → `=80`、`--test-coverage-functions=75` → `=77`；description 同步。
+- `README.md`：阈值文案 80 / 77；分支实测 62.04%。
+
+### 战略复检（AGENTS.md D5）：剩余缺口分类
+
+| 类别 | 代表 | 为什么不动 |
+|---|---|---|
+| 宿主依赖 | mcp.js 18.69%/函数0、bridge.js 25.89% | 需真实 VS Code ctx，主集无法构造 |
+| 生命周期 | index.js 函数51.11% | apply 的注册/桥接/dispose 需复杂 ctx，已有 70 处引用覆盖主干 |
+| 架构限制 | encoding.js 同步遍历阻塞80~167ms | async 化波及 20+ 同步调用方（execute 契约），风险>收益 |
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | **149/149**，exit 0；行 81.91% / 函数 78.69% / 分支 62.04% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.28`
+
+---
+
 ## [1.17.28] — 2026-12-16
 
 ### 一句话
