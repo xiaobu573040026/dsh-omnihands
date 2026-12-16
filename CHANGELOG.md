@@ -14,6 +14,35 @@
 
 ---
 
+## [1.17.45] — 2026-12-16
+
+### 一句话
+
+补一处零覆盖的关键健壮性契约：`state.js` 注释承诺「坏 state.json 不抛错、退回默认值、保留原文件、写 error log」，
+但此前无任何测试锁定。新增子进程隔离测试证真三行为，证伪（注入降级覆写回归）时测试立刻 FAIL。156→157。
+
+### 缺口（可复现）
+- `lib/state.js:60` 的降级路径有明确承诺，`test/` 里 `state.error.log`/损坏/corrupt 命中 0 处。
+- 风险：有人把降级改成「覆写坏文件」就会静默丢用户配置，5 关门禁全绿也拦不住。
+
+### Fixed
+- `test/omnihands.test.mjs`：新增 subprocess 测试（独立 HOME + 坏 JSON + 子进程 readState），
+  断言 collab=false（退回默认）、raw 原样（不覆写）、error log 存在（留证）。
+- `README.md`：测试数 156→157（5 处）；覆盖率 83.32/79.64/66.69。
+
+### 验证（A2 证真 + 证伪）
+| 🧾 项 | 结果 |
+|---|---|
+| 正常 | ✔ 坏 state 测试 178ms；157/157 |
+| 证伪：降级覆写坏文件 | ✖ 新测试 FAIL（其余并发测试因共享 STATE_PATH 被污染连锁失败）|
+| 覆盖率 | 行 83.32 / 函数 79.64 / 分支 66.69 |
+| preflight | 5 关全过 |
+
+### 回退
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.44`；本地备份 `.tmp-omnihands-test.bak-1.17.44` / `.tmp-package.bak-1.17.44` 可还原。
+
+---
+
 ## [1.17.44] — 2026-12-16
 
 ### 一句话

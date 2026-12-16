@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 import { TOOLS } from "../lib/ops/index.js";
 import { writeAction } from "../lib/ops/tools/files.js";
@@ -836,6 +837,36 @@ test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () 
   flushStats();
   assert.equal(flushStats(), false);
   assert.equal(hasPendingStats(), false);
+});
+
+// ---------- 损坏 state.json 的降级路径（子进程隔离，避开模块级 cache / stat 冷却） ----------
+// 契约（state.js:60 注释承诺）：坏文件不抛错、退回默认值、保留原文件、写 state.error.log 留证。
+// 此前零测试覆盖 —— 一次误改成「降级时覆写坏文件」就会静默丢失用户配置，没有任何门禁会拦。
+test("坏 state.json：退回默认值 + 保留原文件 + 写 error log（子进程证真）", () => {
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-corrupt-state-"));
+  try {
+    const dir = path.join(home, "omnihands");
+    fs.mkdirSync(dir, { recursive: true });
+    const bad = "{ this is not json";
+    const statePath = path.join(dir, "state.json");
+    fs.writeFileSync(statePath, bad, "utf8");
+    const probe = path.join(home, "probe.cjs");
+    fs.writeFileSync(probe, [
+      "const fs=require('fs'),path=require('path');",
+      "process.env.DSH_HOME=" + JSON.stringify(home) + ";",
+      "const s=require(" + JSON.stringify(path.join(root, "lib", "state.js")) + ");",
+      "const st=s.readState();",
+      "process.stdout.write(JSON.stringify({collab:st.vscode.groups.collaborate,raw:fs.readFileSync(" + JSON.stringify(statePath) + ",'utf8'),errLog:fs.existsSync(path.join(" + JSON.stringify(dir) + ",'state.error.log'))}));",
+    ].join("\n"), "utf8");
+    const out = execFileSync(process.execPath, [probe], { encoding: "utf8", timeout: 15000 });
+    const r = JSON.parse(out);
+    assert.equal(r.collab, false, "坏文件应退回默认值（collaborate 默认关）");
+    assert.equal(r.raw, bad, "降级绝不能覆写用户的坏文件（要保留原样供人工修复）");
+    assert.equal(r.errLog, true, "降级应写 state.error.log 留证");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 // ---------- 并发：isConcurrencySafe 声明 ----------
