@@ -14,6 +14,47 @@
 
 ---
 
+## [1.17.40] — 2026-12-16
+
+### 一句话
+
+真 bug 修复：README/catalog/state 注释四处声明 collaborate（17 个 danger 调试工具）默认关闭、默认启用 79，
+但运行时 `DEFAULT_STATE.vscode.groups = {}` 漏配，实测默认启用 **96**（17 个调试工具全开）。
+补 `groups: { collaborate: false }` → 实测回到 79，与声明一致；用户仍可显式开启。156/156。
+
+### 缺口（可复现基线）
+
+| 来源 | 声明/实测 |
+|---|---|
+| README（2 处）| 默认启用 79（collaborate 默认关闭）|
+| catalog.js 组定义 | collaborate blurb「默认关闭」；17 个工具（含 9 个 danger）|
+| state.js 文件形状注释 | `groups: { collaborate: false }` |
+| **运行时实测（修前）** | **96 全启用**（37 本地 + 59 编辑器）|
+
+### Fixed
+
+- `lib/state.js`：`DEFAULT_STATE.vscode.groups` 加 `collaborate: false`。
+- `test/omnihands.test.mjs`：并发安全用例的 fake bridge 去掉 `debug_start`（该工具现默认关闭，不再注册），独占断言同步。
+- `test/ops-tools-more.test.mjs`：+1 条 state 测试锁定「默认启用 79 + collaborate 默认关闭」。
+- **安全影响**：升级后未显式配置的用户将关闭 17 个调试工具（含 9 个 danger）；这正是设计意图。
+  显式配置 `groups.collaborate = true` 的用户不受影响（已实测 merge 语义：显式 true 覆盖默认 false，DEFAULT 不被污染）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node` 实测 | 默认启用 79（37+42）；显式开启后 collaborate=true |
+| `npm test` | **156/156**（+1）|
+| `npm run test:coverage` | 行 83.22% / 函数 79.64% / 分支 66.80% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.39`；
+本地备份 `lib/state.js`（.tmp-state.js.bak-1.17.39）可还原；或在设置里显式开启 collaborate 组恢复 17 个调试工具。
+
+---
+
 ## [1.17.39] — 2026-12-16
 
 ### 一句话

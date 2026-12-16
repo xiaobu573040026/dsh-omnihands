@@ -1443,3 +1443,25 @@ withAudit 包 ultra_db 自动记账 / 包 ultra_regex 抛错兜住 ok:false+reas
 CHANGELOG 写明本地 `git checkout HEAD~1 -- ...` 与插件版本回退两条路径。
 
 **结果**：155/155 不变；check 86 文件通过；README 性能声明全部可复现。
+
+---
+
+## 六十八、四处声明 vs 一处漏配：collaborate 默认关闭的真实 bug（1.17.40）
+
+**发现**：沿 A3/D6 做「文档数字 vs 代码实测」核对时，实测默认启用工具数 = 96，
+而 README（2 处）、catalog.js 组定义、state.js 文件形状注释四处一致声明「默认启用 79 / collaborate 默认关闭」。
+
+**根因**：`DEFAULT_STATE.vscode.groups = {}` 漏了 `collaborate: false` —— 注释写对了，运行时默认值没跟上。
+后果：未配置的用户实际启用了 17 个调试工具（其中 9 个 danger：debug_start/stop/set_breakpoints/debug_evaluate 等），
+违背安全设计意图。
+
+**修复**：DEFAULT_STATE 补 `groups.collaborate = false`；+1 条 state 测试锁定；
+并发安全用例的 fake bridge 去掉 debug_start（该工具默认关闭，不再注册）。
+
+**影响评估**：升级后默认关闭 17 个调试工具（回到声明预期）；显式 `groups.collaborate=true` 的用户不受影响
+（实测 merge：显式 true 覆盖默认 false，DEFAULT 不被污染）。这是行为修正，不是功能删除。
+
+**方法论（A3 可回退点）**：改动前备份 state.js + 测试文件（.tmp-*.bak-1.17.39），确认远端基线 v1.17.39 tag 200；
+CHANGELOG 写明版本回退 + 显式开启组两条恢复路径。
+
+**结果**：156/156；行 83.22% / 函数 79.64% / 分支 66.80%。

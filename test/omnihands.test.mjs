@@ -951,6 +951,7 @@ test("vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive", asy
   const fakeScoped = { tools: { register: (def) => { defs.set(def.name, def); return () => {}; } }, get: () => undefined };
   const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
   const vs = ["get_diagnostics", "read_files", "list_workspaces", "rename_symbol", "apply_edit", "execute_command", "debug_start"];
+  // debug_start 属 collaborate 组，默认关闭（见 state 测试），此处不注册；其余为默认启用的只读/写工具
   const fakeBridge = {
     tools: vs.map((n) => ({ name: n, title: n, description: "d", inputSchema: { type: "object" } })),
     status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }),
@@ -966,7 +967,7 @@ test("vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive", asy
   assert.equal(defs.get("vscode_read_files").isConcurrencySafe(), true, "read_files 是只读");
   assert.equal(defs.get("vscode_list_workspaces").isConcurrencySafe(), true, "list_workspaces 是只读");
   // 写/执行：独占
-  for (const name of ["vscode_rename_symbol", "vscode_apply_edit", "vscode_execute_command", "vscode_debug_start"]) {
+  for (const name of ["vscode_rename_symbol", "vscode_apply_edit", "vscode_execute_command"]) {
     assert.equal(defs.get(name).isConcurrencySafe(), false, name + " 必须独占");
   }
 });

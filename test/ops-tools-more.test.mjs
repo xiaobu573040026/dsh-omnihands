@@ -496,6 +496,18 @@ test("ultra_sh prune: 清理过期作业元数据但不碰运行中的作业", a
   assert.equal(pr2.ok, true);
 });
 
+
+test("state: collaborate 组默认关闭 → 默认启用 79，用户可显式开启", async () => {
+  const { DEFAULT_STATE } = await import("../lib/state.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  assert.equal(DEFAULT_STATE.vscode.groups.collaborate, false, "调试组默认关闭（17 个 danger 工具）");
+  // 默认启用数 = 本地 37 + 编辑器非 collaborate 42 = 79，与 README 一致
+  let v = 0;
+  for (const [n, m] of Object.entries(cat.VSCODE_TOOL_META)) if (m.group !== "collaborate") v++;
+  assert.equal(TOOLS.length + v, 79);
+});
+
 test("ultra_batch plan: preflight 全分支（未知 op / 缺参 / 保护路径 / 符号链接 / 目录 / 同目标冲突）", async () => {
   const { batchAction } = await import("../lib/ops/tools/pathop.js");
   const d = sub("t26");
