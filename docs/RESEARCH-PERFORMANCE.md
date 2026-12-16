@@ -1612,3 +1612,23 @@ README 这些数字无误 —— 检查失败先怀疑观察方法（D4）：最
 already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 
 **结论**：164/164，行 83.32 / 函数 79.64（连续复测稳定），5 关门禁全过。
+
+---
+
+## 七十七、基准声明又漂回 79：bench:register 的「全部（96 个）」（1.17.50）
+
+**发现**：跑 `npm run bench:all` 看到 bench:register 输出 `全部（96 个）  0.9 ms   79` —— 标签 96、实际注册 79。
+
+**根因**：1.17.40 把 `DEFAULT_STATE.vscode.groups.collaborate = false`（17 个工具默认不注册）→
+`syncVscodeTools` 的 shouldExist 过滤 → 96-17=79；bench 标签按 `TOOLS.length + vsNames.length` 写死 96。
+1.17.39 修过一次 37→96（RESEARCH 第 66 节），但那次没有把「标签=实际注册数」做成断言，所以默认值一改又漂回去了。
+
+**修复**：bench 预热前用 `patchState` 打开 collaborate 组，full 场景真的注册 96 个；
+再加自检（`rows2[0].count === TOOLS.length + vsNames.length`，不等 exit 1）。
+
+**证真/证伪**：改后 96 / exit 0；去掉 patchState → 79 / exit 1；还原 → 96。
+
+**方法论（A3 结构固化）**：同一个数字声明被两处改动先后影响（1.17.39 修、1.17.40 又漂）。
+「修观察值」而不是「把标签=实际做成断言」= 下次还会漂。本轮把自检写进 bench 本身（exit 1 阻拦）。
+
+**结论**：164/164，行 83.32 / 函数 79.64，5 关门禁全过。

@@ -14,6 +14,38 @@
 
 ---
 
+## [1.17.50] — 2026-12-17
+
+### 一句话
+
+修 bench:register 的数字漂移：「全部（96 个）」场景实际只注册 **79** 个（1.17.40 把 collaborate 组默认关闭后，17 个工具不再注册）。基准前用 patchState 打开该组，实测注册 96 个，与标签和 README「实测 96 工具 1.0 ms」一致。164/164。
+
+### 缺口（可复现）
+
+- `npm run bench:register` 输出：`全部（96 个）  0.9 ms   79` —— 标签 96、注册数 79，自相矛盾；
+- 根因：`DEFAULT_STATE.vscode.groups.collaborate = false`（1.17.40），`syncVscodeTools` 的 `shouldExist` 过滤掉 collaborate 组 17 个 → 96-17=79；bench 的标签按 `TOOLS.length + vsNames.length` 写死 96；
+- 与 README:167「修基准后实测 96 工具」声明不符（此前 1.17.39 修过一次 37→96，1.17.40 默认值改动又漂回去了）。
+
+### 修复
+
+- `scripts/bench-register.mjs`：在预热前 `patchState` 把 `vscode.groups.collaborate` 设为 true，让 full 场景真的注册 96 个（与 bench 本意「96 个工具进注册表要多久」一致）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 改后 `npm run bench:register` | `全部（96 个） … 96`（改前 79）|
+| 证伪：去掉 patchState 段 | 注册数回到 79（符） |
+| 还原 | 96 |
+| `npm test` | 164/164（基线一致）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.49`；本地 `.tmp-bench-register.bak-1.17.49` 可还原。
+
+---
+
 ## [1.17.49] — 2026-12-17
 
 ### 一句话

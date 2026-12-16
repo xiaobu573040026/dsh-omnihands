@@ -45,6 +45,16 @@ function makeBridge(toolNames) {
 
 const vsNames = Object.keys(catalog.VSCODE_TOOL_META).map((n) => "vscode_" + n);
 
+// 1.17.50：DEFAULT_STATE 的 vscode.groups.collaborate 默认 false → 不打开只注册 79 个，
+// 与「全部（96 个）」标签及 README 的「96 工具实测」对不上。基准前把该组打开，
+// 让 full 场景真的注册 96 个（与测「96 个工具进注册表要多久」的本意一致）。
+const { patchState } = await import("../lib/state.js");
+patchState((draft) => {
+  draft.vscode = draft.vscode || {};
+  draft.vscode.groups = draft.vscode.groups || {};
+  draft.vscode.groups.collaborate = true;
+});
+
 async function once(bridgeTools) {
   const registry = [];
   const t0 = performance.now();
@@ -74,5 +84,13 @@ console.log(("仅本地工具（" + TOOLS.length + " 个）").padEnd(34) + (plai
 console.log(("全部（" + (TOOLS.length + vsNames.length) + " 个）").padEnd(34) + (full.toFixed(1) + " ms").padStart(12) + String(rows2[0].count).padStart(10));
 console.log("");
 console.log("每次注册均摊：" + (full / Math.max(1, vsNames.length)).toFixed(3) + " ms/工具（vscode 侧，full=" + full.toFixed(2) + "ms 含本地注册）");
+
+// 1.17.50 自检（结构固化）：标签「全部 N 个」必须等于实际注册数 —— 1.17.39 修过 37→96，
+// 1.17.40 默认关闭 collaborate 又漂回 79；不把「标签=实际」变成断言，它还会再漂。
+const expectedFull = TOOLS.length + vsNames.length;
+if (rows2[0].count !== expectedFull) {
+  console.error("基准自检失败：全部场景应注册 " + expectedFull + " 个，实际 " + rows2[0].count + " 个 —— 见 RESEARCH 第 77 节");
+  process.exitCode = 1;
+}
 
 rmSync(HOME, { recursive: true, force: true });
