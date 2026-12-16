@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { run, clip } from "../../lib/ops/core/exec.js";
 import { dbAction, hashAction, archiveAction, isInside } from "../../lib/ops/tools/data.js";
@@ -71,6 +72,21 @@ test("exec: 成对百分号 + 空白时明确拒绝，而不是静默撕成多�
   const r = await run("echo", ["x %PATH% y"], { shell: true });
   assert.equal(r.ok, false);
   assert.ok(String(r.reason || r.error || "").includes("百分号"), JSON.stringify(r).slice(0, 400));
+});
+
+test("exec: 带空格的 cmd 路径 + 带空格的参数不被 cmd 剥引号（1.17.51）", async () => {
+  if (process.platform !== "win32") return; // cmd.exe 专属
+  const dir = path.join(os.tmpdir(), "oh cmd space " + process.pid);
+  fs.mkdirSync(dir, { recursive: true });
+  const script = path.join(dir, "echo-arg.cmd");
+  fs.writeFileSync(script, "@echo off\r\necho %~1\r\n", "utf8");
+  try {
+    const r = await run(script, ["a b"], { timeoutMs: 20000 });
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 400));
+    assert.ok(r.stdout.includes("a b"), "stdout=" + r.stdout);
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
 });
 
 test("regex: 非 UTF-8(GBK) 文件被跳过且原始字节不变", async () => {

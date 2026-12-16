@@ -14,6 +14,42 @@
 
 ---
 
+## [1.17.51] — 2026-12-17
+
+### 一句话
+
+修 Windows `cmd /c` 引号剥离 bug：当被执行的 `.cmd`/`.bat` 路径含空格（如 `C:\Program Files\nodejs\npm.cmd`）**且**参数也需引号（含空格/元字符）时，cmd 会剥掉首尾引号 → `'C:\Program' 不是内部或外部命令`。改用 `cmd /d /s /c` + 外层引号（cross-spawn 同款）。164/164 主集 + 155/155 legacy。
+
+### 缺口（实测可复现）
+
+- `run("C:\\Program Files\\nodejs\\npm.cmd", ["--prefix", "a b", "--version"])` → `ok:false, exit 1`，stderr 报 `'C:\Program' 不是内部或外部命令…`；
+- 同命令单参数 `["--version"]` 却 `ok:true`（恰好只有一对引号 → cmd 条件1 保留引号）；
+- 根因：`winQuote` 给含空格路径和含空格参数都加引号 → 命令行多组引号 → cmd /c 规则2「首字符是引号则剥首尾」→ 路径被截成 `C:\Program`；
+- 触发条件：`needsCmdShell`（Windows `.cmd/.bat`）且路径带空格（Program Files / 用户名带空格）且参数含空格或 cmd 元字符（`(` `)` 等）。
+
+### 修复
+
+- `lib/ops/core/exec.js` `run()`：`cmd.exe /d /c line` → `cmd.exe /d /s /c \"" + line + "\""`（/s 规则恰好剥外层那一对引号，等价 cross-spawn 做法）。
+- `test/legacy/third.test.mjs`：新增回归测试（临时带空格目录里建 .cmd，传含空格参数）；legacy 154→155。
+- `README.md`：legacy 155/155；覆盖率 83.33/79.64/66.64。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 修后 `run(npm.cmd, ["--prefix","a b","--version"])` | ok:true / exit 0（修前 ok:false）|
+| 修后 `run(node.exe, [...], {shell:true})` 含空格参 | ok:true，stdout `["x y"]` |
+| 证伪：还原旧 `/c line` | 新回归测试 FAIL（exit 1/ok:false）→ 还原修复 PASS |
+| `npm test` | 164/164（不变）|
+| `npm run test:legacy` | 155/155（+1）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.50`；本地 `.tmp-exec.bak-1.17.50` / `.tmp-legacy-third.bak-1.17.50` 可还原。
+
+---
+
 ## [1.17.50] — 2026-12-17
 
 ### 一句话

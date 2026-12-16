@@ -1,6 +1,6 @@
 {
   "name": "dsh-omnihands",
-  "version": "1.17.50",
+  "version": "1.17.51",
   "description": "DSH 插件：37 个本地工具 + 59 个编辑器语义工具（96 个，零运行时依赖 + 自带 MCP 客户端）+ 五视图控制面板 + 风险注解 + Lethal Trifecta + 会话级 taint + 限流 + 脱敏记录 + 卡片投影 + 全局观测；可并行 48/96（本地只读 18 + VS Code 只读 30），扫描按 8ms 时间预算让出。实测 DSH 0.3.0-rc.2 / VS Code 1.150.0 / Windows 11；164 断言（+覆盖率门禁 test:coverage：行 80% / 函数 77%）。",
   "type": "module",
   "main": "./lib/index.js",

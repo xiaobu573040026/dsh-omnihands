@@ -1632,3 +1632,28 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 「修观察值」而不是「把标签=实际做成断言」= 下次还会漂。本轮把自检写进 bench 本身（exit 1 阻拦）。
 
 **结论**：164/164，行 83.32 / 函数 79.64，5 关门禁全过。
+
+---
+
+## 七十八、Windows cmd /c 引号剥离：带空格 .cmd 路径 + 带空格参数（1.17.51）
+
+**发现**：审计 `lib/ops/core/exec.js` 的 `winQuote`（含 `"` 的参数会转成 `\"`，cmd 不认反斜杠转义）时，
+实测意外发现更大的问题：`run("C:\\Program Files\\nodejs\\npm.cmd", ["--prefix","a b","--version"])` 报
+`'C:\Program' 不是内部或外部命令`，而单参数 `--version` 却正常。
+
+**根因（cmd /c 引号规则，ms docs）**：
+- 条件1（保留引号）要求**恰好两个引号** + 引号间是空白+可执行文件名 + 无特殊字符 → 单参数时成立；
+- 否则：**首字符是引号就剥掉首尾引号** → `"C:\Program Files\nodejs\npm.cmd" --prefix "a b" --version`
+  被剥成 `C:\Program Files\...` 开头 → `C:\Program` 找不到；
+- 我们的 `winQuote` 给含空格路径与含空格参数分别加引号 → 多组引号 → 必走规则2。
+
+**修复**：`cmd /d /s /c` + 整条外层引号（cross-spawn 同款）：/s 让 cmd 恰好剥掉外层这一对，内部引号串保持原样。
+
+**实测（本机 node v24.16.0 / Windows）**：
+- 修前：单参 true，含空格参 false（exit 1，`'C:\Program' …`）
+- 修后：单参 true、含空格参 true（stdout 11.13.0）、`shell:true` node 含空格参 stdout `["x y"]`
+- 证伪：还原 `/c line` → 新回归测试 FAIL；还原修复 → PASS。
+
+**回归**：主集 164/164、legacy 155/155（+1 新测试）、5 关门禁全过。
+
+**遗留**：`winQuote` 对含 `"` 参数的 `\"` 转义在 cmd 下不可靠（cmd 不认反斜杠转义）——未在本轮动，留待验证。
