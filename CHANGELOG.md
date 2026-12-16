@@ -14,6 +14,39 @@
 
 ---
 
+## [1.17.19] — 2026-12-21
+
+### 一句话
+
+`desk.js` 65.44% / 函数 28.57% → 补 1 条主集综合测试：sliceChars / 剪贴板往返 / notify 拒绝 / docExtract（docx+xlsx+txt+缺文件）/ ocrImage 缺依赖。行 79.13→79.41、函数 74.65→75.43。
+
+### 缺口（1.17.18 之后）
+
+- `desk.js` 65.44% / 函数 28.57%：主集只有间接冒烟；clipRead/clipWrite/notify/docExtract/ocrImage 从未直接执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `desk` 测试 → 141 断言：
+  - `sliceChars`（emoji 码点不切半 / 原样 / null）；
+  - `clipWrite` 缺 text 拒绝；`notify` 缺 message 拒绝；
+  - 剪贴板往返：保存原内容 → clipWrite → clipRead 读回 → limit=5 截断 truncated；最后恢复原剪贴板；
+  - `docExtract`：缺文件拒绝；`.txt` 不支持扩展名（reason 含「不支持的扩展名」）；python-docx 生成 `.docx` → paragraphs 含 hello-docx；openpyxl 生成 `.xlsx` → sheets 存在；
+  - `ocrImage`：缺文件拒绝；伪造 PNG → 本机无 tesseract 时 `backend:"missing"`（有则接受 text）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **141/141**（+1）|
+| `npm run test:coverage` | 行 79.41% / 函数 75.43% / 分支 58.84%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.18`
+
+---
+
 ## [1.17.18] — 2026-12-21
 
 ### 一句话

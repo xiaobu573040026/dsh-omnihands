@@ -1049,3 +1049,21 @@ list / find / tree / port / kill 全部只有静态阅读，没有执行验证�
 | **1.17.18** | **78** | **73** |
 
 **验证**：`npm run test:coverage` exit 0，140/140，行 79.13% / 函数 74.65% / 分支 58.80%。
+
+---
+
+## 四十七、`desk.js` 65.44% / 函数 28.57%：剪贴板 / 通知 / 文档抽取 / OCR 主集测试（1.17.19）
+
+**基线**：1.17.18 逐文件覆盖率表 — `desk.js` 行 65.44% / 函数 28.57%（主集只有间接冒烟）。
+
+**测试**：
+- `sliceChars`：emoji 码点不切半（Array.from）、原样返回、null → ""；
+- `clipWrite` 缺 text 拒绝；`notify` 缺 message 拒绝；
+- 剪贴板往返：保存原内容 → clipWrite → clipRead 读回 → limit=5 截断 truncated；测试尾恢复原剪贴板；
+- `docExtract`：缺文件拒绝；`.txt` → 不支持的扩展名；python-docx 生成 docx → paragraphs 含 hello-docx；
+  openpyxl 生成 xlsx → sheets 存在；
+- `ocrImage`：缺文件拒绝；伪造 PNG → 本机无 tesseract 时 backend "missing"。
+
+**结果**：141/141；行 79.13 → **79.41**，函数 74.65 → **75.43**，分支 58.80 → **58.84**。
+
+**注**：desk 测试耗时 14.1s（python ×2 + PowerShell 剪贴板 ×4 的进程启动成本），占全量测试的一小部分。
