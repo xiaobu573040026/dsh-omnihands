@@ -14,6 +14,2338 @@
 
 ---
 
+## [1.17.46] — 2026-12-16
+
+### 一句话
+修复两个"点了启动但没生效"故障：①关闭的组里启用单个工具时开关弹回；②插件重启/HMR 后面板偶发英文。159/159 测试 + selfcheck + 布局门禁全绿。
+
+### Fixed
+- `lib/client.src.js` `toggleTool`：在关闭的组里启用单个工具时，仅翻 `disabledTools` 会被服务端 `snapshot()` 的 `groups[group] !== false` 覆盖，乐观更新亮一下后 reload 弹回（用户看到的"点了启动开关不亮"）。修法：启用时若父组关闭，先追加 `setVscodeGroup`/`setGroup` 启用父组，并同步乐观状态。
+  证据：`test/client-slots.test.mjs` 新增结构断言；collaborate 组默认关闭含 17 个工具，96-17=79 正是用户看到的"79 个能启动"。
+  原因：组级开关与单工具开关是 AND 关系，UI 此前只改后者。
+  影响：关闭组里点启用工具现在会连带启用该组（符合用户意图）；不影响其他组。
+- `lib/client.src.js` i18n：旧实现只在插件 `apply(ctx)` 时读一次宿主 locale；DSH 重启/HMR 后面板重建，若 locale 服务尚未就绪或 `locale/change` 事件早于监听注册，就永久退回 `navigator.language`（英文系统→全英文）。修法：模块级存 `I18N.svc`，Panel 挂载时 `syncLocaleFromHost()` 主动补读一次。
+  证据：`test/client-slots.test.mjs` 新增延迟同步测试（模拟事件丢失后主动同步恢复中文/en）。
+  影响：仅语言初始化时机，不改文案；拿不到服务时保持现状不误切。
+
+### 验证（实测）
+- `npm test` → 159/159 通过（含 2 条新回归测试）
+- `npm run check` → 86 文件语法全过
+- `npm run selfcheck` → 0 问题；`npm run check:layout` → PASS
+- 实测环境：DSH 0.3.0-rc.2 / Windows 11（面板行为待重启后人工确认）
+
+### 回退
+- `git checkout v1.17.45`；或从 release 附件装 1.17.45。
+- 本次只改 `lib/client.src.js` 及其构建产物 `lib/client.js`，状态文件结构未变，无需迁移。
+
+---
+
+## [1.17.45] — 2026-12-16
+
+### 一句话
+
+补一处零覆盖的关键健壮性契约：`state.js` 注释承诺「坏 state.json 不抛错、退回默认值、保留原文件、写 error log」，
+但此前无任何测试锁定。新增子进程隔离测试证真三行为，证伪（注入降级覆写回归）时测试立刻 FAIL。156→157。
+
+### 缺口（可复现）
+- `lib/state.js:60` 的降级路径有明确承诺，`test/` 里 `state.error.log`/损坏/corrupt 命中 0 处。
+- 风险：有人把降级改成「覆写坏文件」就会静默丢用户配置，5 关门禁全绿也拦不住。
+
+### Fixed
+- `test/omnihands.test.mjs`：新增 subprocess 测试（独立 HOME + 坏 JSON + 子进程 readState），
+  断言 collab=false（退回默认）、raw 原样（不覆写）、error log 存在（留证）。
+- `README.md`：测试数 156→157（5 处）；覆盖率 83.32/79.64/66.69。
+
+### 验证（A2 证真 + 证伪）
+| 🧾 项 | 结果 |
+|---|---|
+| 正常 | ✔ 坏 state 测试 178ms；157/157 |
+| 证伪：降级覆写坏文件 | ✖ 新测试 FAIL（其余并发测试因共享 STATE_PATH 被污染连锁失败）|
+| 覆盖率 | 行 83.32 / 函数 79.64 / 分支 66.69 |
+| preflight | 5 关全过 |
+
+### 回退
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.44`；本地备份 `.tmp-omnihands-test.bak-1.17.44` / `.tmp-package.bak-1.17.44` 可还原。
+
+---
+
+## [1.17.44] — 2026-12-16
+
+### 一句话
+
+文档数字对齐实测：README 主集测试数 155→156（共 5 处）、覆盖率 83.21/66.65→83.22/66.72。
+实测 `npm run test:coverage`：156/156、行 83.22% / 分支 66.72% / 函数 79.64%。功能代码未改。
+
+### 缺口（可复现）
+
+- 1.17.40 新增 state 测试后主集变 156，README 5 处仍写 155：第 24/70/264/277/290 行。
+- 覆盖率第 292 行写 1.17.36 的 83.21%/66.65%，实测已是 83.22%/66.72%。
+- 这属交付模板 v2 的「可证伪」：文档数字必须能被 `npm run test:coverage` 逐项证真。
+
+### Fixed
+- `README.md`：主集测试数全部 155→156；覆盖率行 83.22 / 函数 79.64 / 分支 66.72。
+- legacy 154/154、96/59/79 工具数经实测确认无误，未改。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | 156/156；all files line 83.22 / branch 66.72 / funcs 79.64 |
+| `npm test` | 156/156 |
+| README 残留 155 / 83.21 / 66.65 | 全部 0 |
+| preflight | 5 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.43`；本地备份 `.tmp-README.bak-1.17.43` 可还原。
+
+---
+
+## [1.17.43] — 2026-12-16
+
+### 一句话
+
+修一个假门禁：`scripts/scroll-test.mjs`（`npm run check:layout`）此前只生成带断言脚本的 HTML 就退出，
+从未在无头浏览器里执行、也没读 RESULT —— 面板滚动布局从未被真正验证。补上 CDP 执行+判定后，
+证真 PASS/exit 0、证伪（破坏 `.oh2-view{overflow:auto}`）FAIL/exit 1。156/156 不变。
+
+### 缺口（可复现）
+
+- 脚本第 67 行只 `console.log("已生成 .scroll-test.html")`，没有任何代码加载页面或读断言结果；
+- 注释却写「布局自检：注入断言脚本，读结论」—— 声明与实现漂移（同类第 4 次）。
+- 后果：1.2.5 的「面板滚不动」事故靠人工发现，本应防它的门禁实际是空跑。
+
+### Fixed
+- `scripts/scroll-test.mjs`：复用 bench-cdp 的无头 Edge + CDP（独立端口 9344），加载生成的 HTML，
+  `Runtime.evaluate` 读 `#selfcheck`，含 `RESULT=PASS` 才 exit 0，否则 exit 1；找不到浏览器/端口起不来也 fail。
+- 修 `fs.mkdirSync` → 具名 `mkdirSync`（脚本原本只具名 import）。
+
+### 验证（A2 再证真 + 证伪）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 正常 `node scripts/scroll-test.mjs` | `view.overflowY=auto`、`RESULT=PASS`、exit 0 |
+| 证伪：`.oh2-view` overflow:auto→hidden | `scrollable=false`、`RESULT=FAIL`、exit 1 |
+| `npm test` | 156/156（不变）|
+| preflight | 5 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.42`；本地备份 `.tmp-scroll-test.bak-1.17.42` 可还原（发布后清理）。
+
+---
+
+## [1.17.42] — 2026-12-16
+
+### 一句话
+
+一批声明一致性清理（延续第 68/69 节的声明-实现漂移排查）：release.mjs 门禁注释 2 关→5 关、
+package.json files 移除不存在的 README.zh.md、验证 prepack 幂等与 npm pack 内容完整。156/156 不变。
+
+### 清理项
+- `scripts/release.mjs`：「门禁：两套测试 + check」注释改为「preflight 5 关（+coverage+selfcheck）」。
+- `package.json` `files`：移除不存在的 `README.zh.md`（npm 忽略不存在文件，但清单应准确）。
+- 验证：`npm pack --dry-run` 包内 51 文件（lib 46 + README/CHANGELOG/LICENSE/cordis.patch/package.json），
+  无 test/、无 .tmp/.bak；`npm run build`（prepack 同款）幂等，client.js 重建后逐字节一致。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm pack --dry-run` | 51 文件 / 无开发资产 / README.md 在 |
+| `npm run build` | 幂等（client.js 89679 字节不变）|
+| `npm test` | 156/156（不变）|
+| preflight | 5 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.41`；本地备份 `.tmp-*.bak-1.17.41` 可还原各文件。
+
+---
+
+## [1.17.41] — 2026-12-16
+
+### 一句话
+
+流程加固：`scripts/preflight.mjs` 注释写「两套测试 + 自检」，但 `DEFAULT_GATE_SCRIPTS` 清单漏了 selfcheck —— 供应链自审（零依赖/inject 顺序/裸包 import）此前不影响发版。补上后门禁从 4 关变 5 关，实测 5 关全过。
+
+### 缺口（注释 vs 实现不一致）
+
+- `preflight.mjs:1`：「两套测试 + 自检必须全绿才允许发布」；
+- `preflight.mjs:13`：`DEFAULT_GATE_SCRIPTS = [test, test:legacy, check, test:coverage]` —— 无 selfcheck。
+- 后果：误加运行时依赖、破坏 inject 顺序、lib 下裸包 import 等供应链问题，四关全绿仍会发布。
+
+### Fixed
+- `scripts/preflight.mjs`：清单加 `selfcheck` → 5 关；注释改为「5 关 = 两套测试 + check + coverage + selfcheck」并写明修复原因。
+- `README.md`：覆盖率门禁文案「发版 4 关门禁之一」→「5 关」。
+
+### 验证（A2 再证真 + 证伪）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/preflight.mjs` | 5 关全过（test/test:legacy/check/test:coverage/selfcheck）|
+| `DEFAULT_GATE_SCRIPTS` | 含 selfcheck（实测）|
+| 证伪：坏 script | runGate 返回 ok:false + failed 名（拦截机制有效）|
+| `npm test` | 156/156（不变）|
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.40`；本地备份 `scripts/preflight.mjs`（.tmp-preflight.bak-1.17.40）可还原。逃生口不变：`release.mjs --skip-tests`。
+
+---
+
+## [1.17.40] — 2026-12-16
+
+### 一句话
+
+真 bug 修复：README/catalog/state 注释四处声明 collaborate（17 个 danger 调试工具）默认关闭、默认启用 79，
+但运行时 `DEFAULT_STATE.vscode.groups = {}` 漏配，实测默认启用 **96**（17 个调试工具全开）。
+补 `groups: { collaborate: false }` → 实测回到 79，与声明一致；用户仍可显式开启。156/156。
+
+### 缺口（可复现基线）
+
+| 来源 | 声明/实测 |
+|---|---|
+| README（2 处）| 默认启用 79（collaborate 默认关闭）|
+| catalog.js 组定义 | collaborate blurb「默认关闭」；17 个工具（含 9 个 danger）|
+| state.js 文件形状注释 | `groups: { collaborate: false }` |
+| **运行时实测（修前）** | **96 全启用**（37 本地 + 59 编辑器）|
+
+### Fixed
+
+- `lib/state.js`：`DEFAULT_STATE.vscode.groups` 加 `collaborate: false`。
+- `test/omnihands.test.mjs`：并发安全用例的 fake bridge 去掉 `debug_start`（该工具现默认关闭，不再注册），独占断言同步。
+- `test/ops-tools-more.test.mjs`：+1 条 state 测试锁定「默认启用 79 + collaborate 默认关闭」。
+- **安全影响**：升级后未显式配置的用户将关闭 17 个调试工具（含 9 个 danger）；这正是设计意图。
+  显式配置 `groups.collaborate = true` 的用户不受影响（已实测 merge 语义：显式 true 覆盖默认 false，DEFAULT 不被污染）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node` 实测 | 默认启用 79（37+42）；显式开启后 collaborate=true |
+| `npm test` | **156/156**（+1）|
+| `npm run test:coverage` | 行 83.22% / 函数 79.64% / 分支 66.80% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.39`；
+本地备份 `lib/state.js`（.tmp-state.js.bak-1.17.39）可还原；或在设置里显式开启 collaborate 组恢复 17 个调试工具。
+
+---
+
+## [1.17.39] — 2026-12-16
+
+### 一句话
+
+质量改进（续第 65 节「性能声明证真」）：README「2000 文件扫描 435→313ms（省 121ms）」此前口径不可复现 → 给 `scripts/bench.mjs` 加可复现扫描基准（临时造 2000 文件树，计时外），实测 sync 17.7ms / async 17.0ms；README 改为实测值并标注历史数据不可复现。测试数不变 155/155。
+
+### 缺口
+- README 的「2000 文件扫描 435→313ms」与本机实测（17~24ms）差一个数量级；bench 无对应测量行，无法证真也无法证伪（第 54 节已记为历史数据未核实）。
+
+### Added
+- `scripts/bench.mjs`：新增 `2000 文件扫描（sync）` / `2000 文件扫描（async, 让出事件循环）` 两行基准；造 2000 文件临时树在计时之外，10 次取均值。
+- `README.md`：扫描行改为「历史 435→313ms（口径不可复现）vs 实测 17.7/17.0ms」，复查段注明 bench 来源。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/bench.mjs` | 2000 文件扫描 sync 17.7ms / async 17.0ms |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.38`；本地 `git checkout HEAD~1 -- scripts/bench.mjs README.md` 可还原改动。
+
+---
+
+## [1.17.38] — 2026-12-16
+
+### 一句话
+
+质量修复：`bench:register` 基准本身有 bug —— vscode 工具注册是 async 分支，脚本同步读 registry 且 bridge 报 `idle`，导致「全部（96 个）」实际只注册 37 个，均摊算出负数（-0.001 ms/工具）。修后实测 96 工具 1.0ms，README 声明对齐。测试数不变 155/155。
+
+### 缺口（可复现基线）
+
+| 项 | 修前 | 修后 |
+|---|---|---|
+| 「全部」注册数 | 37（vscode 侧 0 个）| **96** |
+| 「全部」耗时 | 0.4 ms（假的）| 1.0 ms |
+| 每次注册均摊 | **-0.001 ms/工具**（负数）| 0.016 ms/工具 |
+
+### 根因
+
+- `lib/index.js:364-372`：vscode 工具在 `void (async () => { await bridge.connect(); if connected syncVscodeTools() })()` 里注册；
+  `bench-register.mjs` 的 `once()` 在 `apply()` 同步返回后立刻读 `registry.length`，async 分支还没跑。
+- `makeBridge` 的 `connect`/`status` 返回 `idle` 而非 `connected`，即使等了也不进注册分支。
+- 均摊用 `(full - plain) / vsNames.length`，full<plain 时为负 —— 基准设计错误。
+
+### Fixed
+
+- `scripts/bench-register.mjs`：bridge 报 `connected`；`once()` 改 async + `await setImmediate` 等注册落地；所有调用改 `await once()`；
+  均摊改为 `full / vsNames.length` 并标注含本地注册。
+- `README.md`：注册基准数字 1.2ms → 实测 1.0ms，注明修前只测到 37。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run bench:register` | 全部 96 个 / 1.0 ms / 均摊 0.016 ms |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.37`
+
+---
+
+## [1.17.37] — 2026-12-16
+
+### 一句话
+
+质量改进：README「单次工具调用固定开销约 8µs」此前在 bench 里无对应测量（和「省 121ms」同为不可复现声明）→ 给 `scripts/bench.mjs` 加 `safeTool 固定开销（stub）` 基准（stub execute 直接返回，测纯包装开销），实测 7.41µs，声明成立且可复现。测试数不变 155/155。
+
+### 缺口
+- `scripts/bench.mjs` 热路径有 readState/checkRate/digestArgs/record 等，但 README 的「固定开销 8µs」没有对应基准行 —— 无法证真的性能声明。
+
+### Added
+- `scripts/bench.mjs`：import `safeTool`，用 stub 工具（execute 直接返回 `{ok:true}`）测纯包装开销；
+  3000 次 + 200 次预热，输出 `safeTool 固定开销（stub）` 行。实测 22.22ms/3000 = **7.41µs/次**。
+- `README.md`：固定开销行改为历史 57µs vs 实测 7.41µs（约 7.7×），并在复查段说明 bench 来源。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `node scripts/bench.mjs` | `safeTool 固定开销（stub）` 3000 次 22.22ms / 7.41µs |
+| `npm run check` | 86 文件全通过 |
+| `npm test` | 155/155（不变）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.36`
+
+---
+
+## [1.17.36] — 2026-12-16
+
+### 一句话
+
+`govern.js` 分支 41.67%（auditAction / withAudit 全在 legacy）→ 补 1 条主集测试：query/record/confirm 拒绝/未知 action + withAudit 自动记账/异常兜住/非写工具不记账。155/155，分支 66.41→66.65%。
+
+### 缺口
+- `govern.js`：`auditAction`（query/record）与 `withAudit`（写工具自动审计、`catch` 兜异常、非写工具跳过）在主集未直接测；legacy second.test.mjs 有但不计入。延续测试归属方向。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 155 断言：lockAction 未知 action；auditAction record 无 confirm 拒绝 / 未知 action / query 返回 entries / record confirm 后 query 命中；
+  withAudit 包 ultra_db → 自动记一笔 ultra_db 审计 / 包 ultra_regex 抛错 → 兜住 ok:false 且 reason 含 boom / 包 ultra_stat（非写工具）→ 正常返回。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **155/155**（+1）|
+| `npm run test:coverage` | 行 83.21% / 函数 79.64% / 分支 66.65%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.35`
+
+---
+
+## [1.17.35] — 2026-12-16
+
+### 一句话
+
+两件事：① `table.js` 分支 48.33% → 补 1 条 RFC4180/CRLF/重复表头/列选择/分页综合测试；② 修 `ultra_proc port` 性能断言的 flaky —— 从绝对耗时 `<3s` 改为锁定实现路径 `backend:"netstat"`，连跑 2 次 coverage 全绿。154/154，行 83.09%。
+
+### 缺口
+- `table.js` 分支 48.33%：引号转义、裸CR、重复/空表头、列选择、无表头、分页等分支未测。
+- `ultra_proc port` 性能断言用绝对耗时 `<3s`，高并发下 min 曾 6.6s 导致 coverage 偶发 fail 1。
+
+### Added / Fixed
+- `test/ops-tools-more.test.mjs`：+1 条 ultratable 综合测试 → 154 断言：
+  - parseDelimited：引号内逗号、`""` 转义、CRLF/裸CR、末尾空行；
+  - tableAction：缺参/读取失败、分隔符自动检测（分号）、重复/空表头自动命名（a/a_2/col3/a_3）、
+    列选择（按名+序号）、都不匹配拒绝、全数字首行→无表头、分页 offset/limit、空文本拒绝。
+- `ultra_proc port` 测试：删除绝对时间断言（flaky 根源），改为断言 `backend:"netstat"` + `nameIndexOk:true` + 连接字段 + 非法端口拒绝；性能基线留在 RESEARCH 第 50/52 节。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **154/154**（+1）|
+| `npm run test:coverage` ×2 | 均 154/154；行 83.09% / 函数 79.64~79.79% / 分支 66.32~66.41% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.34`
+
+---
+
+## [1.17.34] — 2026-12-16
+
+### 一句话
+
+修订 1.17.33：清除被误发布到仓库的 3 个 `outside.txt.ops-ultra.bak-*` 测试残留，并修测试根因（不再在 currentBase 内造外部路径、不再触发 backup:true）。153/153 不变。
+
+### 缺陷（1.17.33 发布后发现）
+
+- 1.17.33 的 encoding 测试用 `path.resolve(d, "..", "..", "outside.txt")` 造「工作区外」路径；
+  但 `encodingAction` 的 `resolvePath` 以 currentBase 重新解析，实际把文件写到了**项目根**，
+  且走了 `allowOutside` 允许的成功分支，`backup:true` 留下 `outside.txt.ops-ultra.bak-<ts>`。
+- 发布后一致性核对发现：远端仓库 175 文件（应为 172），多出 3 个 .bak；本地另有 2 个（重跑测试又生成）。
+
+### Fixed
+
+- `test/ops-tools-more.test.mjs`：外部路径改用 `os.tmpdir()` 下的绝对路径（currentBase 之外，必然拒绝），
+  断言改为 `ok:false` + 原文件不变 + 清理；不再触发 backup 写盘。
+- 删除本地 5 个残留；下次 sync 用 `removed` 逻辑清除远端 3 个 .bak → 仓库回到 172 文件。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **153/153**（不变）|
+| encoding 测试后项目根残留 | 无（修复前有 2 个 .bak）|
+| 远端仓库文件数 | 175 → 172（本次 sync 删除 3 个 .bak）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.32`（1.17.33 含残留文件，不建议回退到它）
+
+---
+
+## [1.17.33] — 2026-12-16
+
+### 一句话
+
+`encoding.js` 主集分支 28.92%（最低可测工具，11 个用例全在 legacy）→ 补 1 条综合用例进主集：编码/EOL/BOM 判定、预览不动盘、confirm 改写+备份、utf16le 往返、工作区外路径。153/153，分支 63.67→65.29%。
+
+### 缺口
+- `encoding.js` 主集分支 28.92%：`test/legacy/insight.test.mjs` 有 11 个 encoding 用例但不计入主集覆盖率（延续 1.17.32 的测试归属方向）。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 ultracoding 综合测试 → 153 断言：crlf/bom/lf/binary 判定、预览不动盘、confirm 改写+备份存在、utf16le 转出带 BOM/转回 UTF-8 去 BOM、工作区外路径。
+- **环境差异容错**：本机 `currentBase` 对测试临时目录的上一级仍允许写入 —— 断言写成「拒绝则文件不变 / 允许则按 LF 落盘」两种都接受，避免测试依赖特定沙箱边界（延续 fake-IP DNS 那套容错思路）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **153/153**（+1）|
+| `npm run test:coverage` | 行 82.71% / 函数 79.33% / 分支 65.29%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.32`
+
+---
+
+## [1.17.32] — 2026-12-16
+
+### 一句话
+
+`codec.js` 主集分支覆盖 48.33%（测试全在 legacy 目录不计入主集）→ 把关键用例补进主集：五种格式往返、非法输入拒绝、uuid 只生成、未知 action/format、空输入。152/152，分支 63.07→63.67%。
+
+### 缺口
+- `codec.js` 主集分支 48.33%，但 `test/legacy/codec.test.mjs` 已有 7 个完整用例 —— 是测试归属问题（legacy 不进主集覆盖率），不是功能缺口。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 ultracodec 综合测试 → 152 断言：base64/base64url/hex/url 往返（含中文+emoji）、
+  非法输入（base64 非4倍数/非法字符、hex 奇数/非hex、url 不完整百分号）、空 base64 解码/空 encode 拒绝、
+  uuid 只生成（含 v4 格式断言）、未知 action/format 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **152/152**（+1）|
+| `npm run test:coverage` | 行 82.22% / 函数 78.88% / 分支 63.67%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.31`
+
+---
+
+## [1.17.31] — 2026-12-16
+
+### 一句话
+
+`pathop.js` 分支覆盖 29.84%（最低）→ 补 1 条 `ultra_batch plan` 的 preflight 全分支测试：未知 op / 缺 path / 缺 to / 源不存在 / 目录需 recursive / 目标已存在 / 同目标冲突（先到 warning + 后到 error）/ 保护路径 / 缺 operations / 非法 root / 未知 action。151/151，分支 61.99→63.07%。
+
+### 缺口
+- `pathop.js` 分支覆盖 29.84%：`preflight` 的十余条校验分支在现有测试里几乎没覆盖。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 151 断言，逐条锁定 preflight 的 errors/warnings 文案。
+- **测试设计证伪**：先到项 warning 文案是「本轮另有操作也指向 X（先到先得）」而非「同一目标」——
+  第一次断言用错正则导致假失败，改 `/先到先得/` 后通过；error 文案才是「本轮多个操作指向同一目标」。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **151/151**（+1）|
+| `npm run test:coverage` | 行 82.05% / 函数 78.88% / 分支 63.07%（阈值 80 / 77）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.30`
+
+---
+
+## [1.17.30] — 2026-12-16
+
+### 一句话
+
+新功能（MINOR）：`ultra_sh` 新增 `action:"prune"` —— 清理已结束且超过 `maxAgeMs`（默认 1h）的后台作业元数据（.json/.log/.err.log/脚本），不碰运行中的作业。此前无任何清理机制，实测 12/13 的作业到 12/16 仍在。150/150。
+
+### 缺口（可复现基线）
+
+- `.ops-ultra/runs/` 无清理：`run-mxl4kkbq-*`（12/13 08:48）到 12/16 仍留 6 个文件；每次 background:true 永久留 3~4 个文件。
+- 对比 `ultra_result` 有 `prune` + put 写路径顺带清理，`ultra_sh` 完全没有。
+
+### Added（MINOR：新增 action）
+
+- `lib/ops/tools/sh.js`：新增 `action:"prune"` 分支 —— 遍历 `.json` 元数据，`alive(pid)` 为真的跳过（计 `skippedRunning`），启动年龄 ≥ `maxAgeMs` 的删除三件套 + scriptPath；返回 `{pruned, skippedRunning, freedBytes, maxAgeMs}`。
+  - `lib/ops/tools/defs-extra.js`：ultra_sh description / action enum 加 `prune`，新增 `maxAgeMs` 参数；未知 action 提示语同步。
+- `test/ops-tools-more.test.mjs`：+1 条 → 150 断言：造 1 个 2 天前结束的作业 + 1 个 2 天前启动但 pid=本进程的作业 → prune 只清前者（pruned=1, skippedRunning=1, freedBytes≥100），后者文件仍在；maxAgeMs=0 边界。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **150/150**（+1）|
+| `npm run test:coverage` | 行 81.97% / 函数 78.72% / 分支 62.02%（阈值 80 / 77）|
+| prune 实测（复现脚本）| pruned=1, freedBytes=320, list 1→0 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.29`
+
+---
+
+## [1.17.29] — 2026-12-16
+
+### 一句话
+
+覆盖率门禁 79 / 75 → **80 / 77**（实测行 81.91% / 函数 78.69%）。测试未变，149/149。同时完成战略复检：剩余未覆盖集中在三类不可/不宜改的缺口。
+
+### Changed
+- `package.json` `test:coverage`：`--test-coverage-lines=79` → `=80`、`--test-coverage-functions=75` → `=77`；description 同步。
+- `README.md`：阈值文案 80 / 77；分支实测 62.04%。
+
+### 战略复检（AGENTS.md D5）：剩余缺口分类
+
+| 类别 | 代表 | 为什么不动 |
+|---|---|---|
+| 宿主依赖 | mcp.js 18.69%/函数0、bridge.js 25.89% | 需真实 VS Code ctx，主集无法构造 |
+| 生命周期 | index.js 函数51.11% | apply 的注册/桥接/dispose 需复杂 ctx，已有 70 处引用覆盖主干 |
+| 架构限制 | encoding.js 同步遍历阻塞80~167ms | async 化波及 20+ 同步调用方（execute 契约），风险>收益 |
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | **149/149**，exit 0；行 81.91% / 函数 78.69% / 分支 62.04% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.28`
+
+---
+
+## [1.17.28] — 2026-12-16
+
+### 一句话
+
+`structured.js` 76.83% / 分支 45.26% → 补 1 条针对导出函数的边界测试：parsePointer 非法索引/未闭合、pointerGet 通配、pointerSet 原型链污染防护、parseCsv。149/149，分支 61.32→62.03%。
+
+### 缺口
+- `structured.js`：现有测试走 structuredAction（validate/get/set/convert），但 parsePointer/pointerGet/pointerSet/parseCsv 的边界直接调用从未测 —— 原型链污染防护是安全相关，必须证真。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 149 断言：
+  - parsePointer：`$.a.b[0].c`→[a,b,0,c]、`.a[*]`→[a,*]、空串→[]、未闭合 `[` 抛、非整数索引 x/-1 抛；
+  - pointerGet：普通取值、`*` 通配数组/对象、越界→null、索引段作用于非数组→null；
+  - pointerSet：空路径返值、自动建中间层、`__proto__`/`constructor`/`*` 拒绝；
+  - parseCsv：表头+行。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **149/149**（+1）|
+| `npm run test:coverage` | 行 81.91% / 函数 78.69% / 分支 62.03%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.27`
+
+---
+
+## [1.17.27] — 2026-12-16
+
+### 一句话
+
+`result.js` 76.63% / 函数 64.29% → 补 1 条主集测试：fields 投影、page 字节预算/offset/limit、list、prune、过期清理、未知 action。148/148，行 81.64% / 函数 78.20%。
+
+### 缺口
+- `result.js`：主集只有 put→page→release；`list`/`prune`/fields 投影/byte-budget 截断/过期分支从未测。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 148 断言：
+  - put 缺 items / 未知 action 拒绝；
+  - fields 投影：只留指定键、缺键补 null；
+  - page offset/limit → nextOffset/truncated；byte-budget(512) → truncatedBy 含 byte-budget；
+  - list：put 后在列、bytes 为数值；
+  - 过期：ttlMs 0 → page 拒且 reason 含过期（顺带印证 page 的过期清理）；
+  - 另造过期条目 → prune 至少清 1 条（验证 prune 独立于 page 的清理路径）；
+  - release 不存在 → released:false 但 ok:true。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **148/148**（+1）|
+| `npm run test:coverage` | 行 81.64% / 函数 78.20% / 分支 61.32%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.26`
+
+---
+
+## [1.17.26] — 2026-12-16
+
+### 一句话
+
+文档证真：实测 `npm run check` 86 文件（README 原写 85）；`glob` 公共前缀裁剪实测 `dirsVisited=1`（README 已知问题表原写 61 未生效）。两处陈旧记录已按实测修正。无代码变更。
+
+### 缺口（证伪发现）
+
+- README 第 24/291 行写 `npm run check` 85 个文件；实测 86 —— 说明之前某次新增源文件后未同步文档。
+- README 已知问题表写「glob 公共前缀裁剪未生效，dirsVisited=61」；实测 `globs:['lib/vscode/**/*.js']` →
+  `dirsVisited=1`、`startDir=lib/vscode`、3ms（旧记录已过时，1.17.25 的 scan 测试已锁定 staticPrefix 行为）。
+
+### Changed
+
+- `README.md`：check 文件数 85→86（两处）；已知问题表 glob 前缀条目改为 ✅ 已验证（dirsVisited=1）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run check` | 86 个文件 / 全部通过（5077ms）|
+| `npm run test:legacy` | 154/154 |
+| glob 前缀实测 | `collectFiles({globs:['lib/vscode/**/*.js']})` → dirsVisited=1, startDir=lib/vscode, 3ms |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.25`
+
+---
+
+## [1.17.25] — 2026-12-16
+
+### 一句话
+
+`data.js` 63.47%（`archiveAction` / `isInside` 全未测）→ 补 1 条归档主集测试：isInside 边界、create→list→extract 全流程、zip-slip 越界拒绝、未知 action。147/147，行 81.26%。
+
+### 缺口
+- `data.js` 63.47%：`dbAction`/`hashAction` 已测，但 `archiveAction`（list/extract/create）+ `isInside` 从未执行 —— 归档解压含 zip-slip 防护，属安全相关，必须测。
+
+### Added
+- `test/ops-tools-more.test.mjs`：+1 条 → 147 断言：
+  - `isInside`：子目录 true、自身 true、`..foo` true（非越界）、`../x` false、父目录 false；
+  - `archiveAction`：不存在文件拒绝；create 无 confirm 拒绝；create→list(count≥1)→extract(state extracted, 文件落地)；
+    手工造含 `../` 条目的 tar → extract 返回 `state:"blocked"` 且 reason 含越界/zip-slip；未知 action 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **147/147**（+1）|
+| `npm run test:coverage` | 行 81.26% / 函数 77.44% / 分支 60.77%（阈值 79 / 75）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.24`
+
+---
+
+## [1.17.24] — 2026-12-16
+
+### 一句话
+
+门槛 78 / 73 → **79 / 75**（实测行 80.76% / 函数 77.10%）；同步 1.17.23 后补写的并发验证研究（RESEARCH 第 52 节）。测试未变，146/146。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=78` → `=79`、`--test-coverage-functions=73` → `=75`；description 文案同步。
+- `README.md`：覆盖率门禁文案「阈值 79 / 75」；分支实测 60.91%。
+- `docs/RESEARCH-PERFORMANCE.md`：第 52 节并发响应验证（并发 6×port 仅 2437ms，排除 encoding/wmic/globgrep 候选）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | **146/146**，exit 0；行 80.76% / 函数 77.10% / 分支 60.91% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.23`
+
+---
+
+## [1.17.23] — 2026-12-16
+
+### 一句话
+
+继续挖掘 proc.js：`tree` 的 `fullScript` 无条件查 `CommandLine`（220KB / 3.9~4.6s），但 `trimTree` 只用 pid/name/mem。改为按需查询（tree 不查 cmdline，输出 54KB / 3.1~3.6s）。补 1 条 cmdline/tree 覆盖测试。146/146。
+
+### 基线测量
+
+| 查询 | 输出 | 耗时 |
+|---|---|---|
+| CIM 带 CommandLine | 220KB | 3922 / 4596ms |
+| CIM 不带 CommandLine | 54KB | 3576 / 3101ms |
+| wmic（已排除） | 0 | ok:false（本机 wmic 不可用）|
+| Get-WmiObject | 226KB | 5629ms |
+| MgmtObjectSearcher | 205KB | 3809ms |
+
+### Changed
+
+- `lib/ops/tools/proc.js`：`fullScript(withCmdline=true)`；`listWindows(full,withCmdline)` / `listProcesses(full,withCmdline)` 透传；分派改为 `cmdlineQuery = String(p.cmdline||'').trim()!==''`，tree 传 `withCmdline=false`，cmdline 过滤查询传 true。
+- tree 实测 4126ms（旧 5579ms，~26%）；cmdline 查询仍走 source=cim 且返回命令行文本。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 → 146 断言：cmdline 非空 → `source:"cim"` 且 processes[].cmdline 非空；tree 结构 `childCount` 为 number、`children` 为数组、`total>=1`。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **146/146**（+1）|
+| `npm run test:coverage` | 行 80.76% / 函数 77.10% / 分支 60.90%（阈值 78 / 73）|
+| tree 实测 | 4126ms（旧 5579ms）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.22`
+
+---
+
+## [1.17.22] — 2026-12-16
+
+### 一句话
+
+性能修复：Windows `ultra_proc action:port` 从 `Get-NetTCPConnection` + 逐连接 `Get-Process`（4.8~7.1s）改为 `netstat -ano` + 并行进程名索引（1.1~1.8s，快 4×）。加 1 条 `<3s` 性能回归锁定。145/145。
+
+### 基线测量（可复现）
+
+| 动作 | 实现 | 实测耗时 |
+|---|---|---|
+| port (旧) | Get-NetTCPConnection + 逐连接 Get-Process | 7057ms / 4810ms |
+| port (新) | netstat -ano ∥ listProcesses(false) | 1340 / 1792 / 1773ms |
+| netstat -ano 裸命令 | — | 346ms / 98ms |
+
+### Fixed
+
+- `lib/ops/tools/proc.js`：`action:"port"` Windows 分支替换慢路径。复用 `net.js` 的 `parseNetstat`（`all:true`）拿连接+pid，进程名走 `listProcesses(false)` 快路径，`Promise.all` 并行。返回新增 `backend:"netstat"` 与 `nameIndexOk` 便于证伪。
+- 名字查不到时留空但连接照常返回（不因 name 索引失败丢连接）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `ultra_proc port` 性能回归 → 145 断言：断言 `backend:"netstat"`、`ms<3000`、connections 数组、port 0/70000 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **145/145**（+1；本次无 ultra_proc 偶发失败）|
+| `npm run test:coverage` | 行 80.74% / 函数 76.95% / 分支 60.72%（阈值 78 / 73）|
+| port 实测 | 1.1~1.8s（旧 4.8~7.1s），port:135 正确返回 LISTENING + svchost |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.21`
+
+---
+
+## [1.17.21] — 2026-12-21
+
+### 一句话
+
+`replace.js` 73.91% / `regex.js` 75.19% → 补 2 条主集测试：replace 的缺 pattern/非法正则/字面量+正则/截断/GB18030 拒绝与 allowReencode；regex 的缺 pattern/非法正则/confirm 无 replacement/空 replacement/搜索/替换。行 79.97→80.78、函数 76.84→77.03。
+
+### 缺口（1.17.20 之后）
+
+- `replace.js` 73.91% / 函数 71.43%：GB18030 拒绝、allowReencode、截断、非法正则等分支未直接测。
+- `regex.js` 75.19% / 函数 90.91%：confirm 无 replacement、空 replacement 拒绝、替换写盘路径未直接测。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 144 断言：
+  - `ultra_replace`：缺 pattern 拒；非法正则拒；字面量 dryRun（mode literal / replacements 3 / wrote false）；maxReplacements:1 → truncated；regex 模式 f(o+) → replacements 3；GB18030 文件 → failures 含 GB18030；allowReencode:true + dryRun:false → ok:true；
+  - `ultra_regex`：缺 pattern 拒；非法正则拒；confirm 无 replacement 拒；空 replacement 拒（未 allowEmpty）；搜索命中（line 1、mode preview）；替换写盘（mode write、文件内容含 ALPHA）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **144/144**（+2）|
+| `npm run test:coverage` | 行 80.78% / 函数 77.03% / 分支 60.68%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.20`
+
+---
+
+## [1.17.20] — 2026-12-21
+
+### 一句话
+
+`net.js` 73.6% / `tls.js` 68.1% → 补 1 条主集测试：filterPorts / portList / portProbe（本地回环 server open/closed/非法端口）+ tls dns 分支（host 空 / 未知 action / localhost / NXDOMAIN 容错）。行 79.41→79.97、函数 75.43→76.84。
+
+### 缺口（1.17.19 之后）
+
+- `net.js` 73.6% / 函数 45.95%：portList / portProbe / filterPorts 主集未测（只有 parseNetstat + httpProbe）。
+- `tls.js` 68.1% / 函数 35.71%：只有 cert 测试，dns 分支 5 个 resolver 并行从未直接执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `net`+`tls` 综合测试 → 142 断言：
+  - `filterPorts`（端口 / pid / 空 filter）；
+  - `portList`（netstat 实测 count≥1；filter 0.0.0.0）；
+  - `portProbe`：本地 `net.createServer` 监听随机端口 → open:true；关闭后 → open:false；port 0 / 70000 拒绝；
+  - `tlsAction` dns：host 空拒绝；未知 action 拒绝；localhost → ok:true 且 lookup 数组；
+    `.invalid` 域名 → 若 ENOTFOUND 则 reason 匹配，否则接受 a/lookup（本机 fake-IP DNS 劫持，见 RESEARCH 第 48 节）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **142/142**（+1）|
+| `npm run test:coverage` | 行 79.97% / 函数 76.84% / 分支 59.17%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.19`
+
+---
+
+## [1.17.19] — 2026-12-21
+
+### 一句话
+
+`desk.js` 65.44% / 函数 28.57% → 补 1 条主集综合测试：sliceChars / 剪贴板往返 / notify 拒绝 / docExtract（docx+xlsx+txt+缺文件）/ ocrImage 缺依赖。行 79.13→79.41、函数 74.65→75.43。
+
+### 缺口（1.17.18 之后）
+
+- `desk.js` 65.44% / 函数 28.57%：主集只有间接冒烟；clipRead/clipWrite/notify/docExtract/ocrImage 从未直接执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `desk` 测试 → 141 断言：
+  - `sliceChars`（emoji 码点不切半 / 原样 / null）；
+  - `clipWrite` 缺 text 拒绝；`notify` 缺 message 拒绝；
+  - 剪贴板往返：保存原内容 → clipWrite → clipRead 读回 → limit=5 截断 truncated；最后恢复原剪贴板；
+  - `docExtract`：缺文件拒绝；`.txt` 不支持扩展名（reason 含「不支持的扩展名」）；python-docx 生成 `.docx` → paragraphs 含 hello-docx；openpyxl 生成 `.xlsx` → sheets 存在；
+  - `ocrImage`：缺文件拒绝；伪造 PNG → 本机无 tesseract 时 `backend:"missing"`（有则接受 text）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **141/141**（+1）|
+| `npm run test:coverage` | 行 79.41% / 函数 75.43% / 分支 58.84%（阈值 78 / 73）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.18`
+
+---
+
+## [1.17.18] — 2026-12-21
+
+### 一句话
+
+覆盖率门禁 75 / 70 → **78 / 73**（实测行 79.13% / 函数 74.65%）。测试未变，只把地板抬到离实测 1.1 / 1.6 点的位置。
+
+### 缺口（1.17.17 之后）
+
+- 阈值 75 / 70 对实测 79.13 / 74.65，余量 4.1 / 4.7 点 —— 地板太低，回退两个文件也不会红。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=75 --test-coverage-functions=70` → `=78` / `=73`；description 同步「行 78% / 函数 73%」。
+- `README.md` 覆盖率门禁文案同步「阈值 78 / 73」。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | **140/140**，exit 0；行 79.13% / 函数 74.65% / 分支 58.80% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.17`
+
+---
+
+## [1.17.17] — 2026-12-21
+
+### 一句话
+
+发现并修复真 bug：`sh.js` 的 `script` 模式在 PowerShell 默认执行策略（Restricted）下 100% 失败（`-File` 没带 `-ExecutionPolicy Bypass`，UnauthorizedAccess）。同时给 `scan.js` 补综合主集测试。行 79.13% / 函数 74.65%。
+
+### 缺口（1.17.16 之后）
+
+- `sh.js` `shellSpec`：`-File` 模式 args 只有 `-NoProfile -NonInteractive -File <path>`，没有 `-ExecutionPolicy Bypass` → 默认 Restricted 策略拒绝执行临时 `.ps1`（stderr: 无法加载文件…未进行数字签名 / UnauthorizedAccess）。1.17.16 那条 `ultra_sh` 全流程测试在全量跑时因此失败（复现 3/3）。
+- `scan.js`（57.79%）在主集里无直接引用，只被其它工具间接覆盖。
+
+### Fixed
+
+- `lib/ops/tools/sh.js`：`shellSpec` 在 PowerShell/Pwsh 的 `-File` 模式下追加 `-ExecutionPolicy Bypass`（仅 `-File`，不影响 `-Command`）。修复后 `script` 模式 3/3 成功（stdout `from-script`）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `scan` 综合测试 → 140 断言：`globToRegExp`（`*` / `**/` / `?` / `{a,b}` / `[ab]`）、`compileGlobs`（include+exclude、basenameOnly、empty）、`collectFiles`（默认剪枝、includeHidden/includeIgnored、maxFiles→truncatedBy、maxDepth、withBytes、targets、staticPrefix 起点）、`collectDirs`、`collectFilesAsync`/`collectDirsAsync`（yields 数值）、`readTextStrict`（合法 / 超限 / NUL 二进制 / 非法 UTF-8）、`atomicWrite`。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **140/140**（+1）|
+| `npm run test:coverage` | 行 79.13% / 函数 74.65% / 分支 58.66%（阈值 75 / 70）|
+| `script` 模式复测 | 3/3 ok:true，stdout `from-script` |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.16`
+
+---
+
+## [1.17.16] — 2026-12-21
+
+### 一句话
+
+`sh.js` 61.99% → 补 2 条主集测试：script + background → list → wait → logs → kill 全流程，以及超时被终止（timedOut）。行 76.59→77.60、函数 72.41→73.87。
+
+### 缺口（1.17.15 之后）
+
+- `sh.js` 61.99% / 函数 51.61%：主集只有 `run echo hi`，list/logs/wait/kill/script/background/超时从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 139 断言：
+  - `ultra_sh` 全流程：script echo → background echo → list≥1 → wait(running false) → logs 含 bg-hi → kill → 缺 jobId/未知 job/未知 action/缺 command 拒绝；
+  - `ultra_sh` 超时：`ping -n 6` + timeoutMs 1000 → ok:false、timedOut:true、reason /超时/。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **139/139**（+2）|
+| `npm run test:coverage` | 行 77.60% / 函数 73.87% / 分支 57.85%（阈值 75 / 70）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.15`
+
+---
+
+## [1.17.15] — 2026-12-21
+
+### 一句话
+
+`watch.js` 66.67% / `lock.js` 62.10% → 补 2 条主集测试：watch 事件窗口/stopOnFirst/拒绝分支；lock 的 acquire→renewed→busy→expired→接管→release 全状态。行 76.00→76.59、函数 71.74→72.41。
+
+### 缺口（1.17.14 之后）
+
+- `watch.js` 66.67% / 函数 71.43%、`lock.js` 62.10% / 函数 63.64%：主集只有间接冒烟。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 137 断言：
+  - `ultra_watch`：缺路径拒 → 非法 filter 拒 → 窗口内写文件 count≥1 → stopOnFirst 提前返回（<3s 窗口）；
+  - `ultra_lock`：acquire（acquired）→ renew（renewed）→ 他人 acquire（busy）→ status locked → list≥1 → 非 owner release（not-owner）→ 改 at=0 → expired → 接管 taken-over-expired → release → free。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **137/137**（+2）|
+| `npm run test:coverage` | 行 76.59% / 函数 72.41% / 分支 56.73%（阈值 75 / 70）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.14`
+
+---
+
+## [1.17.14] — 2026-12-21
+
+### 一句话
+
+覆盖率阈值再上抬：67 / 64 → **75 / 70**（实测 76.00 / 71.74，留 ~1.0 / 1.7 缓冲）。无代码改动。
+
+### 缺口（1.17.13 之后）
+
+- 阈值 67 / 64 与实测 76.00 / 71.74 差 9 / 7.7 个点 —— 跌 9 个点也不报警。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=75 --test-coverage-functions=70`。
+- README 阈值文案与 description：67% / 64% → 75% / 70%。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | exit 0：135/135，行 76.00% / 函数 71.74% / 分支 56.33% |
+| 阈值 vs 实测缓冲 | 行 1.00 点、函数 1.74 点 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.13`
+
+---
+
+## [1.17.13] — 2026-12-21
+
+### 一句话
+
+`files.js` 47.33% → 补 1 条主集综合测试：`filesAction`（文本 + hex 视图）、`statAction`（hash）、`diffAction`（有差/相同/缺参）、`decodeBytes`（UTF-16LE BOM）、`sha256FileSync`。行 73.74→76.00、函数 69.12→71.74。
+
+### 缺口（1.17.12 之后）
+
+- `files.js` 行 47.33% / 函数 54.55%：`filesAction` / `statAction` / `diffAction` 在主集里没有执行（仅有 legacy）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 → 135 断言：
+  - `ultra_files` 文本读（totalLines 2、lines[0] 含 hello）+ hex 视图；
+  - `decodeBytes` UTF-16LE BOM → text "hi"；
+  - `ultra_stat` hash:true → bytes 12、sha256 与 `sha256FileSync` 一致；
+  - `ultra_diff` textA/textB → added 1/removed 1；相同 → identical true；
+  - 三者缺参（空 files / paths / 无 textA）→ ok:false。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **135/135**（+1）|
+| `npm run test:coverage` | 行 76.00% / 函数 71.74% / 分支 56.35% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.12`
+
+---
+
+## [1.17.12] — 2026-12-21
+
+### 一句话
+
+`structured.js` 46.34% → 补 2 条主集测试：`set` 需要 confirm、confirm 后写回并 convert 到 yaml（PyYAML）/csv；yaml 文件的 set 走 PyYAML 回写再 get 读回。行 72.71→73.74、函数 68.49→69.12。
+
+### 缺口（1.17.11 之后）
+
+- `structured.js` 行 46.34% / 函数 46.67%：`set` / `convert` 分支（282-327 行）在主集从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 134 断言：
+  - `ultra_json` set：无 confirm 拒 → confirm 写回 a.b=2 → convert→yaml（rendered 含 `name: hi`）→ convert→csv 落盘 out.csv → 非法 to 拒；
+  - `ultra_json` yaml：`y.yml` 的 set（走 PyYAML）→ get 读回 2。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **134/134**（+2）|
+| `npm run test:coverage` | 行 73.74% / 函数 69.12% / 分支 55.65% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.11`
+
+---
+
+## [1.17.11] — 2026-12-21
+
+### 一句话
+
+`sense.js` 31.45% → 补 2 条主集测试：ast-grep 结构化搜索（命中 `$A && $A` / 无命中 / 缺 pattern 拒绝）与 `ultra_rewrite`（dryRun 不改文件 → confirm 落盘 → 缺 replacement 拒绝）。行 72.59→72.71、函数 68.12→68.49。
+
+### 缺口（1.17.10 之后）
+
+- `sense.js` 行 31.45% / 函数 16.67%：`structuredSearch` 与 `structuredRewrite` 在主集里从未执行（只在 legacy）。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 132 断言：
+  - `ultra_search`：ast-grep 命中 `$A && $A`（backend=ast-grep、structured=true、matchCount≥1）→ 无命中则 matchCount 0 → 缺 pattern 拒绝；
+  - `ultra_rewrite`：dryRun 不改文件 → confirm 后 `console.log('hi')` → `logger.info('hi')` → 缺 replacement 拒绝。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **132/132**（+2）|
+| `npm run test:coverage` | 行 72.71% / 函数 68.49% / 分支 55.57% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.10`
+
+---
+
+## [1.17.10] — 2026-12-21
+
+### 一句话
+
+`tls.js` 13.39% → 补 2 条主集测试（本地自签 EC 证书起 `node:tls` 服务器测 `cert` 成功/未监听端口失败）；顺手修掉 `servername: host` 对 IP 传 SNI 的 DEP0123 警告。行 71.44→72.59、函数 66.88→**68.12**。
+
+### 缺口（1.17.9 之后）
+
+- `tls.js` 13.39% / 函数 7.69%：`probeCert` 的 cert 分支在主集从未执行。
+- `tls.js` `probeCert`：`servername: host` 对 IP 地址也传（RFC 6066 不允许 → Node DEP0123 警告，以后会忽略）。
+
+### Added / Fixed
+
+- `test/ops-tools-more.test.mjs`：+2 条（自签 EC 证书嵌入测试文件，临时 TLS server → `tlsAction cert` 断言 protocol/authorized=false/subject=localhost/daysLeft>3000/chainLength≥1；未监听端口 → ok:false）→ 130 断言。
+- `tls.js`：`net.isIP(host)` 时不传 `servername`（域名照旧传）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **130/130**（+2）|
+| `npm run test:coverage` | 行 72.59% / 函数 68.12% / 分支 55.49% |
+| DEP0123 | 修复前有警告 → 修复后无 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.9`
+
+---
+
+## [1.17.9] — 2026-12-21
+
+### 一句话
+
+`data.js` 覆盖率 16.17% → 补 2 条主集测试：`ultra_db` 的 exec 建表 → tables/schema/query 读回 + query 拒写，`ultra_hash` 的 text/file sha256 一致 + 非法 algo 被拒。行 70.62→71.44、函数 66.29→66.88。
+
+### 缺口（1.17.8 之后）
+
+- `data.js` 16.17% / 函数 16.67%：`dbAction`（sqlite）与 `hashAction` 在主集里完全没跑过。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+2 条 → 128 断言：
+  - `ultra_db`：exec 无 confirm 拒绝 → exec 建表+插两行 → tables → schema（2 列）→ query（rowCount 2，rows a/b）→ query 里写语句被拒（/只读/）。
+  - `ultra_hash`：sha256(text) 与 sha256(file) 一致、bytes=2、非法 algo 被拒。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **128/128**（+2）|
+| `npm run test:coverage` | 行 71.44% / 函数 66.88% / 分支 55.36% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.8`
+
+---
+
+## [1.17.8] — 2026-12-21
+
+### 一句话
+
+`proc.js` 在主集里覆盖率只有 13.57%（只有 legacy 冒烟）→ 补 1 条主集测试走 list / find / tree / port 只读路径 + kill 的拒绝分支。行 69.14→70.62、函数 64.25→**66.29**。
+
+### 缺口（1.17.7 之后）
+
+- `proc.js` 主集覆盖率 13.57%、函数 0%：`procAction` 的 list/find/tree/port/kill 在主集从未执行。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`：+1 条 `ultra_proc` 测试（list limit、find name 过滤、tree pid=self、port 1、kill 无 confirm 拒绝、pid<=4 拒绝、未知 action）→ 126 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **126/126**（+1），duration 16.9s |
+| `npm run test:coverage` | 行 70.62% / 函数 66.29% / 分支 55.26% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.7`
+
+---
+
+## [1.17.7] — 2026-12-21
+
+### 一句话
+
+`bridge.js` 的 `launchEditor`：`spawn` 对不存在的命令不会同步抛错（ENOENT 走异步 error 事件），那个 `catch` 永远进不去 —— PATH 没有 code 时也返回 `launched:true`。改成先 `resolveCommand("code")` 探测，无则 `code-cli-missing`。+1 测试 → **125/125**。
+
+### 缺口（1.17.6 之后）
+
+- `lib/bridge.js` `launchEditor`：PATH 没有 code 时旧返回 `ok:true / launched:true`（实测 `replied.ok === true`）；`catch {}` 永不执行。
+- `bridge.js` 此前没有任何路由测试（覆盖率 8%）。
+
+### Fixed
+
+- `launchEditor`：`resolveCommand("code")` 探真伪（POSIX 另看 /usr/local/bin/code）；无 → `{ok:false, code:"code-cli-missing"}`。
+- `test/ops-tools-more.test.mjs`：+1 条（PATH 置空 + resetCommandCache → POST /vscode/launch → code-cli-missing）→ 125 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **125/125**（+1）|
+| `npm run test:coverage` | 行 69.14% / 函数 64.25% / 分支 54.84%（阈值 67 / 64）|
+| 修前/修后 | 修前 `replied.ok === true`；修后 `code-cli-missing` |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.6`
+
+---
+
+## [1.17.6] — 2026-12-21
+
+### 一句话
+
+覆盖率阈值跟着实测上抬：`--test-coverage-lines=65 --test-coverage-functions=62` → **67 / 64**（实测 67.93 / 64.92，留 ~0.9 缓冲）。无代码改动。
+
+### 缺口（1.17.5 之后）
+
+- 阈值 65 / 62 与实测 67.93 / 64.92 相差 2.9 个百分点 —— 跌 2 个点也不会报警，门禁形同虚设。
+
+### Changed
+
+- `package.json` `test:coverage`：`--test-coverage-lines=67 --test-coverage-functions=64`。
+- README 阈值文案与 description：65% / 62% → 67% / 64%。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run test:coverage` | exit 0：124/124，行 67.93% / 函数 64.92% / 分支 55.00% |
+| 阈值 vs 实测缓冲 | 行 0.93 点、函数 0.92 点 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.5`
+
+---
+
+## [1.17.5] — 2026-12-21
+
+### 一句话
+
+5 处原子写都在用「tmp + rename」但**只试一次**：Windows 上 rename 偶发 EPERM/EBUSY（杀软/索引器占着），一次失败整个替换报错。抽出共享 `renameWithRetry`（50/100/200/400ms 退避，仅对瞬态错误码），5 处全部接上。+1 测试 → **124/124**。
+
+### 缺口（1.17.4 之后）
+
+- `scan.js` `atomicWrite` / `regex.js` `atomicWrite` / `structured.js` set+convert / `encoding.js` `writeAtomic` / `state.js` `writeState`：`fs.renameSync(tmp, target)` 只调一次，没有重试。
+- 1.17.3 首发 test:legacy 门禁 BOM 测试偶发失败（重跑不复现）的疑似根因。
+
+### Changed
+
+- 新增 `lib/ops/core/rename.js`：`renameWithRetry(from, to, {tries, rename, sleep})` —— EPERM/EBUSY/EACCES/ENOTEMPTY 退避重试（5 次），ENOENT/EXDEV 立即抛；选项可注入便于测试。
+- 5 处调用点全部改走它（行为不变，仅在瞬态失败时多等 1.5s 总预算）。
+- `test/ops-tools-more.test.mjs`：+1 条（EPERM 两次后第 3 次成功；ENOENT 只调 1 次）→ 124 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **124/124**（+1）|
+| `npm run test:coverage` | 行 67.93% / 函数 64.92% / 分支 54.97% |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.4`
+
+---
+
+## [1.17.4] — 2026-12-16
+
+### 一句话
+
+`structured.js` 的 `if (!hasCommand("python"))` 漏了 `await` —— `hasCommand` 是 async 返回 Promise，`!Promise` 恒 false，「本机没有 python」的早退分支永远不触发；没有 python 时 YAML 校验只报含糊的「python 处理 YAML 失败」。修后给出原因 + 安装命令。+1 测试 → **123/123**。
+
+### 缺口（1.17.3 之后，代码审查发现）
+
+- `lib/ops/tools/structured.js:168`：`!hasCommand("python")` 未 await（全仓唯一一处）。PATH 没有 python 时旧返回 reason "python 处理 YAML 失败"，无 install 提示。
+
+### Fixed
+
+- `structured.js`：`!(await hasCommand("python"))` → 返回「本机没有 python，无法解析 YAML」+ `install: winget install Python.Python.3.12`。
+- `test/ops-tools-more.test.mjs`：+1 条（PATH 置空 + resetCommandCache → validate .yaml → reason 匹配 /本机没有 python/）→ 123 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **123/123**（+1）|
+| `npm run test:coverage` | 行 67.84% / 函数 64.97% / 分支 54.85% |
+| 修前/修后 | 修前失败 actual: 'python 处理 YAML 失败'；修后通过 |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.3`
+
+---
+
+## [1.17.3] — 2026-12-16
+
+### 一句话
+
+`httpProbe` 的 `readBody:true` 原来 `await res.text()` 全量读入再 `slice(0, 4000)` 字符 —— 「最多 4KB 预览」只是显示截断；改成流式读前 4000 字节即 cancel。`tlsAction` 的 5 个 DNS resolver 串行 await → 并行。+1 测试 → **122/122**。
+
+### 缺口（1.17.2 之后）
+
+- `lib/ops/tools/net.js` httpProbe：`readBody:true` 时 `res.text()` 无上限（中文 body 的 4000 字符 = 12000 字节；大响应全读进内存）。
+- `lib/ops/tools/tls.js` dns：5 个独立 resolve 串行 await = 5×RTT。
+
+### Changed
+
+- httpProbe：`res.body.getReader()` 流式读前 4000 字节 → cancel；`body` 按字节截断（旧是按字符），`bodyBytes` = 已读字节数，`bodyTruncated` = 是否还有更多。
+- tlsAction dns：`Promise.all` 并行 5 个 resolver。
+- `test/ops-tools-more.test.mjs`：+1 条（150000 字节中文 body → body ≤ 4010 字节 + truncated true）→ 122 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **122/122**（+1）|
+| `npm run test:coverage` | 行 67.74% / 函数 64.63% / 分支 54.79% |
+| legacy `params.test.mjs` | httpProbe 旧断言仍过（bodyBytes 10）|
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.2`
+
+---
+
+## [1.17.2] — 2026-12-16
+
+### 一句话
+
+两个「参数被静默忽略」的缺口：`netstat` 的 TCP 状态枚举漏了 CLOSE_WAIT/FIN_WAIT_1 等（`all:true` 时 state 空、pid null），`git blame` 单边行号被忽略（startLine:1 返回整文件 95 行）。补 2 条测试 → **121/121**。
+
+### 缺口（1.17.1 之后，代码审查发现）
+
+- `lib/ops/tools/net.js` `parseNetstat`：Windows 状态正则只枚举 `LISTENING|ESTABLISHED|TIME_WAIT|UDP` —— `CLOSE_WAIT` / `FIN_WAIT_1` / `SYN_SENT` 等行 state 变 ""、pid 变 null。
+- `lib/ops/tools/git.js` blame：`if (params.startLine && params.endLine)` 才传 `-L`，只给一个行号被静默忽略（实测 startLine:1 → 95 行 = 整文件）。
+
+### Fixed
+
+- `parseNetstat`：状态改成通用状态词 `[A-Z_][A-Z0-9_]*` + 行尾 pid 捕获；UDP 无状态列仍兼容。（中途 `[A-Z_]+` 仍漏 FIN_WAIT_1；`[A-Z0-9_]+` 把 UDP 的 4321 当 state —— 最终首字符限定字母/下划线）
+- `gitAction` blame：支持单边 `-L`（`-L 90,` / `-L ,2`），两边都给时不变。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **121/121**（+2）|
+| `npm run test:coverage` | 行 67.57% / 函数 64.68% / 分支 54.73% |
+| 新测试 | parseNetstat 4 状态 + UDP 行 pid；blame 单边 startLine/endLine |
+| preflight | 4 关全过 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.1`（本版只改 2 个参数解析缺陷）。
+
+---
+
+## [1.17.1] — 2026-12-16
+
+### 一句话
+
+修掉 `test-home.mjs` 的并发竞态：`test:coverage` 5 次里 2 次因 `EPERM ...\test\.test-home\omnihands` 整文件失败（1.17.0 那次 fail 1 的根因）；改成每个测试进程 mkdtemp 独立 `DSH_HOME` 后 **5/5 全绿**。
+
+### 缺口（1.17.0 之后）
+
+- `test:coverage` 偶发 fail 1（pass 118/119），重跑不复现 → 上轮记为 flaky 观察项。
+
+### Fixed
+
+- `test/test-home.mjs`：原来每个测试文件 `import` 时都 `rmSync(.test-home/omnihands)` + `mkdirSync`。`node --test` 默认按文件并发，两个进程同时删/建同一目录 → Windows 偶发 `EPERM`，整个 `ops-write-e2e.test.mjs` 文件级失败（并连带报 61.58% 行覆盖 < 65% 阈值）。
+- 改：每个测试进程 `mkdtempSync(path.join(BASE, "home-"))` 一个独立 `DSH_HOME`，exit 时各删各的；`.test-home/omnihands` 不再共享。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| 修复前 5 次 `test:coverage` | 2 次失败（run2 / run5，同为 `EPERM ... .test-home\omnihands` → `ops-write-e2e` 文件 fail，tests 114）|
+| 修复后 5 次 `test:coverage` | **5/5 exit 0**：119/119，行 67.40% / 分支 54.47% / 函数 64.51% |
+| `npm test` | 119/119 |
+| 发版门禁 | 4 关（test / test:legacy / check / test:coverage）|
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.0` 或直接 checkout `v1.17.0` 的 tag；本版只改测试基建，不改运行期代码。
+
+---
+
+## [1.17.0] — 2026-12-16
+
+### 一句话
+
+把 6 个仍只被「注册」的 ops 工具拉进主集端到端测试（`test/ops-tools-more.test.mjs`，+6 断言，**119/119**）；行覆盖 62.24% → **67.40%**、函数 59.29% → **64.51%**；`test:coverage` 进入发版门禁（preflight 4 关），阈值抬到 65 / 62。
+
+### 缺口（1.16.0 之后）
+
+- `ultra_table` / `ultra_json` / `ultra_result` / `ultra_batch` / `ultra_sh` / `ultra_graph` 在主集里仍只有注册检查（覆盖率 < 40%）。
+- `test:coverage` 只是独立脚本 —— 发版门禁 `preflight` 只跑 test / test:legacy / check，覆盖率回退不会拦发版。
+
+### Added
+
+- `test/ops-tools-more.test.mjs`（+6 条，全部落在 `.tmp-tools-more-*`）：
+  - `ultra_table` text → columns / rows；
+  - `ultra_json` validate 与 get pointer；
+  - `ultra_result` put → page（returned 2 / nextOffset 3）→ release；
+  - `ultra_batch` plan → 不落盘 → resume → t.txt 存在；
+  - `ultra_sh` run echo hi → exitCode 0 / stdout 含 hi；
+  - `ultra_graph` 2 文件 1 条 import 边。
+
+### Changed
+
+- `npm test` / `test:coverage`：113 → **119**。
+- `test:coverage` 阈值：60 / 58 → **65 / 62**。
+- `scripts/preflight.mjs`：`DEFAULT_GATE_SCRIPTS` 加 `test:coverage`（发版 4 关：test / test:legacy / check / test:coverage）。
+- README / description：断言 113→119、check 84→85 文件、覆盖率 67.40% / 64.51%。
+- `docs/RESEARCH-PERFORMANCE.md`：新增第 28 节「反面模式：规则只盖了一半」（1.14.1 / 1.15.0 / 1.16.1 的同一形状）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **119/119**（+6） |
+| `npm run test:coverage` | 行 67.40% / 函数 64.51% / 分支 54.45%（阈值 65 / 62，exit 0） |
+| preflight | 4 关（含 test:coverage） |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.16.1`。
+## [1.16.1] — 2026-12-16
+
+### 一句话
+
+修发版通道：`scripts/sync.mjs` 的 `.tmp` 前缀只对「目录」生效 —— `.tmp-*.txt` / `.tmp-*.mjs` 这类「文件」会被推到 GitHub。文件分支补上同一个判定，并清掉已误推的 2 个文件（`.tmp-coverage3.txt` / `.tmp-probe-write.mjs`）。
+
+### 根因
+
+`walk()` 里 `if (e.isDirectory()) { ... e.name.startsWith(".tmp") }` —— 目录会被跳过；文件分支（else-if）没有同一判定 → 1.16.0 写测试时留下的 `.tmp-*` 文件被 push。1.15.0 也发生过一次（4 个 .tmp-coverage/probe 文件），同类第二次，这次查根因。
+
+### Fixed
+
+- `scripts/sync.mjs`：文件分支加 `!e.name.startsWith(IGNORE_PREFIX)`；注释补记。
+- 下一次 sync 自动把远端已误推的 `.tmp-coverage3.txt`、`.tmp-probe-write.mjs` 删除（`removed = remote - local`）。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| sync 输出 | 待删 `.tmp-coverage3.txt` `.tmp-probe-write.mjs` → 删除，树里 `.tmp` 为 0 |
+| `node --check scripts/sync.mjs` | exit 0 |
+| `npm test` / `test:legacy` / `check` | 113 / 154 / 84 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.16.0`。
+## [1.16.0] — 2026-12-16
+
+### 一句话
+
+给**写工具**补端到端测试：`ultra_write` / `ultra_pathop` / `ultra_replace` / `ultra_encoding` 的成功与拒绝路径首次进主集（`test/ops-write-e2e.test.mjs`，+6 断言，**113/113**）；行覆盖 55.95% → **62.24%**、函数 54.07% → **59.29%**，门禁阈值同步抬到 60 / 58。
+
+### 缺口
+
+1.15.0 的覆盖率基线里 `lib/ops/tools/*` 写工具 8–35%（`encoding.js` 15.4%、`replace.js` 14.01%、`pathop.js` 8.61%、`files.js` 33.56%）—— 主测试只验证「注册 / 描述」。`test/legacy` 另有 154 条，但不在覆盖率口径里。
+
+### Added
+
+- `test/ops-write-e2e.test.mjs`（+6 条，全部在 `.tmp-write-e2e-*` 临时目录，`test.after` 删除）：
+  - `ultra_write`：dryRun 不落盘 / 真写落盘 / 缺 path 结构化报错；edits 唯一替换成功，find 不存在 → 整批失败不写半截；expectedRevision 不匹配 & `absent` 已存在 → 拒绝且磁盘不变。
+  - `ultra_pathop`：copy dryRun 不落盘、真 copy 落盘；目录 remove 需 recursive。
+  - `ultra_replace`：默认 dryRun 只预览（wrote:false）、`dryRun:false` 才写。
+  - `ultra_encoding`：convert 未带 confirm → `applied:false` 不写盘；`confirm:true` 才写。
+
+### Changed
+
+- `npm test`：107 → **113**（两个 script 都加了新文件）。
+- `test:coverage` 阈值：55 / 50 → **60 / 58**。
+- README / description 数字：断言 107→113、check 83→84 文件、覆盖率行 62.24% / 59.29%。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **113/113**（+6） |
+| `npm run test:coverage` | 行 62.24% / 函数 59.29% / 分支 56.64%（阈值 60 / 58，exit 0） |
+| 覆盖率涨幅 | `encoding.js` 15.4→78.66 · `replace.js` 14.01→73.91 · `pathop.js` 8.61→38.08 · `files.js` 33.56→47.33 · `govern.js` 33.93→78.57 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.15.0`。
+## [1.15.0] — 2026-12-16
+
+### 一句话
+
+覆盖率基线与门禁：`node --test --experimental-test-coverage` 量出 46 文件 **45.41% 行 / 63.23% 分支 / 38.22% 函数** —— `lib/ops/tools/*` 大多 8–30%，这些工具的 `execute` 路径「只注册、从未执行」。新增 19 个只读 ops 工具的空参数冒烟测试 + `test:coverage` 门禁（≥55% 行 / ≥50% 函数）；顺带把 README / description 里 8 处过期数字对齐。
+
+### 基线（1.14.2）
+
+| 📏 指标 | 值 |
+|---|---|
+| 行覆盖 | 45.41% |
+| 分支 | 63.23% |
+| 函数 | 38.22% |
+| 文件 | 46 |
+
+### 缺口
+
+`lib/ops/tools/*`（96 工具的实现）覆盖率低到 8–30%：测试只验证「注册与描述」，`execute` 从没被跑过。探针：37 个 `ultra_*` 的 `execute({})` 全部返回结构化对象、**0 抛异常**；19 个只读工具里缺必填参数的 11 个都回 `{ok:false, reason/error}`。
+
+### Added
+
+- `test/ops-readonly-smoke.test.mjs`（+2 断言）：只读列表取自 `riskOf(name).hints.readOnlyHint`（与 catalog 同源）；空参数不抛、返回对象；`NEEDS_ARG` 的 11 个必须 `ok:false` 且 `reason`/`error` 是字符串。
+- `package.json` `test:coverage`：`--experimental-test-coverage --test-coverage-lines=55 --test-coverage-functions=50`。
+
+### Changed
+
+- `npm test` 加入新文件：105 → **107**。
+- README 数字对齐：断言 90 / 93 → **107**；语法门禁「14 个入口」→ **83 个文件**；`test:legacy` `15/16 ⚠️` → **154/154 ✅**；测试现状加一行覆盖率门禁。
+- `package.json` description：94 断言 → 107 断言。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **107/107**（+2） |
+| `npm run test:coverage` | 行 55.95% / 函数 54.07% / 分支 ≈60.6%（exit 0） |
+| 证伪（阈值抬到 99） | `55.95% line coverage does not meet threshold of 99%` → exit 1 ✓ |
+| 探针（37 ops 工具 `execute({})`） | 0 抛异常 ✓ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.2`。
+## [1.14.2] — 2026-12-16
+
+### 一句话
+
+**找到「client.js 变回旧版」的根因**：`prepack` 的 `build-client.mjs` 用 `client.src.js` 重建了 `client.js`，而 1.14.0 的 i18n 只改了产物、没改源 → 每次发版静默丢失。把 i18n 搬回 `client.src.js` + 加一条「产物必须等于 build 结果」的测试防止复发。
+
+### 根因
+
+`package.json` 的 `prepack: node scripts/build-client.mjs` → 从 `lib/client.src.js` + `lib/ui.css` 重建 `lib/client.js`。1.14.0 起 i18n 只改了产物。
+
+### Fixed
+
+- `lib/client.src.js`：补回 i18n（EN 表 157 条、`T`/`setLang`/`I18N`、apply 里 `ctx.get("locale")`、Panel 订阅）→ `npm run build` 出 89679 字节（sha `af2a727…`，与 1.14.0 产物逐字节一致）。
+- `test/client-slots.test.mjs`：新增「client.js 与 build(client.src.js + ui.css) 逐字节一致」。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **105/105**（+1） |
+| 证伪（只改产物） | 104 pass / 1 fail ✓ |
+| 重建产物 | 89679 字节 · sha af2a727… ✓ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.1`。
+## [1.14.1] — 2026-12-16
+
+### 一句话
+
+`npm run check` 的语法门禁从 **14 个文件**扩到 **82 个**（`lib/**/*.js` + `scripts/**/*.mjs` + `test/**/*.mjs`），并发 8 → 串行 11.8s 变 3.8s。
+
+### 缺口
+
+旧 check 是一串 `&&` 串的 14 个文件：`lib/ops/**` 31 个 + 多数 scripts 从来没被语法检查（81 文件里 67 个不在门禁里）。
+
+### Added
+
+- `scripts/check-syntax.mjs`：递归扫描、并发 8 的 `node --check`，失败 exit 1，`--quiet` 关摘要。
+- `package.json`：`check` → `node scripts/check-syntax.mjs`；另加 `check:syntax` 别名。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| 新 check | **82 个文件全部通过**（3.8s） |
+| 证伪（给 lib/ops/core/audit.js 注入语法错） | 旧 check exit 0 / 新 check exit 1 ✓ |
+| `npm test` | 104/104 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.14.0`。
+## [1.14.0] — 2026-12-16
+
+### 一句话
+
+面板 UI 接宿主 locale：157 条中文文案抽成 `T()` + 英文表；`apply(ctx)` 用 `ctx.get("locale")` 探测语言，`locale/change` 触发重渲染。拿不到服务退回 `navigator.language` → 中文（原行为不变）。
+
+### Added
+
+- `lib/client.js`：i18n 层（EN 表 157 条、`T`/`setLang`/`I18N`、`exports.__i18n`）；191 处字面量包成 `T(...)`；Panel 订阅语言变化。
+- `test/client-slots.test.mjs`：`mountClient(opts)` 支持 locale 服务与 `ctx.on`；新增 4 条 i18n 测试。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **104/104**（+4） |
+| `npm run test:legacy` | 154/154 |
+| `npm run check` | OK |
+| 证伪（T 恒等） | 3 条挂 ✓ |
+
+### 未验证
+
+- 真宿主 Settings → Language 切换（需重启 DSH）。`ctx.locale` API 形状来自社区语言包插件源码（二手）。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.13.0`。
+## [1.13.0] — 2026-12-16
+
+### 一句话
+
+`npm run bench:all` —— 一条命令跑完 6 个 bench（热路径 / 注册 / UI 数据 / React / paint / CDP），出汇总表，非 optional 失败 exit 1，缺依赖标 SKIP。实测 6 PASS。
+
+### Added
+
+- **`scripts/bench-all.mjs`**（`npm run bench:all`）：串 6 个 bench；先静默生成 .preview.html；输出 `[PASS]/[SKIP]/[FAIL]` 与汇总表。
+
+### Fixed
+
+- `bench-cdp.mjs`：「截图之后 delta」是负的（二次导航后 metrics 重置）→ 改为打印绝对值。
+- 第 17 节「rAF 0 帧」的结论不稳定（本轮 bench:paint 看到 rafFrames=3）→ 报告已注明。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm run bench:all` | **6 PASS / 0 SKIP / 0 FAIL** |
+| `npm test` | 100/100 |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.12.1`。
+## [1.12.1] — 2026-12-16
+
+### 一句话
+
+**推翻 1.12.0 的结论**：LayoutDuration 220–261ms 是**冷启动**的假象；同一页面暖导航的 layout 只有 **5.63ms**。首屏大头回到 React 30–80ms。
+
+### 验证（冷 vs 暖）
+
+| 场景 | LayoutDuration | LayoutCount | Nodes |
+|---|---|---|---|
+| 冷（首次导航） | 0.243 s | 1 | 247 |
+| **暖（二次导航）** | **0.00563 s** | 1 | 486 |
+
+### 更正
+
+- 第 18 节「layout 是首屏最大的一块」**作废**。
+- 口径坑：`Performance.getMetrics` 二次导航后**重置**（差值为负），要读绝对值。
+
+### 改动
+
+- `scripts/bench-cdp.mjs`：加二次导航（暖）测量，打印绝对值。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.12.0`。
+## [1.12.0] — 2026-12-16
+
+### 一句话
+
+用 CDP（Edge --remote-debugging + Performance.getMetrics）拿到了上一轮「测不到」的 **layout** 数据：LayoutCount=1、**LayoutDuration 220–261ms**、RecalcStyle 3–5ms —— 首屏里最大的一块。
+
+### Added
+
+- **`scripts/bench-cdp.mjs`**（`npm run bench:cdp`）：spawn Edge headless + CDP WebSocket → Page.navigate → load → Performance.getMetrics → Page.captureScreenshot。
+
+### 实测（三次）
+
+| 📏 | 值 |
+|---|---|
+| Nodes | 247 |
+| LayoutCount | 1 |
+| **LayoutDuration** | **220–261 ms** |
+| RecalcStyleCount / Duration | 2 / 3–5 ms |
+| ScriptDuration | 0 |
+| TaskDuration | 257–297 ms |
+| 截图 | 37.2 KB PNG |
+
+### 对比
+
+snapshot 0.5ms → parse 387µs → 筛选 60µs → React 挂载 33ms（jsdom）→ **layout 220–261ms**。
+**layout 是首屏最大的层**（headless 口径，非真宿主）。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.11.0`。
+## [1.11.0] — 2026-12-16
+
+### 一句话
+
+用无头 Edge 试探布局/paint 层：能测到 DCL 35–100ms / load 257–368ms，但 headless `--dump-dom` 没有渲染管线（paint 0 条、rAF 0 帧、reflow 0ms）——**这层仍无数据**，如实写进报告。
+
+### Added
+
+- **`scripts/bench-paint.mjs`**：（先 `node scripts/preview.mjs`）用 `msedge --headless=new --dump-dom` 加载 .preview.html，读 Performance API。
+
+### 实测（三次）
+
+| 📏 | 值 |
+|---|---|
+| DOMContentLoaded | 35 / 47 / 100 ms |
+| load | 257 / 270 / 368 ms |
+| 节点 / HTML | 158 / 37.6 KB |
+| paint entries | 0 |
+| rAF 帧 | 0 |
+| 强制 reflow | 0.00 ms |
+
+### 结论
+
+headless dump-dom 只有 DOM 构建，没有布局/绘制。布局/paint 层仍标「未测」——要 CDP trace 或真 GUI 浏览器。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.10.0`。
+## [1.10.0] — 2026-12-16
+
+### 一句话
+
+补上了之前一直标「未测」的层：**真实 React 渲染**。`npm run bench:react`（react 19.3.1 + jsdom）—— 首次挂载+effect 数据渲染 32.8ms，中位 52.8ms，DOM 97 标签。
+
+### Added
+
+- **`scripts/bench-react.mjs`**（`npm run bench:react`）：加载真 `lib/client.js`，`createRoot` + `act()` 挂 OmniHandsPanel，组件自己 fetch snapshot → 渲染。
+- 依赖装在 `work/tmp/react-bench`（项目仍零运行时依赖）。
+
+### 实测
+
+| 📏 | 值 |
+|---|---|
+| snapshot | 44.4 KB |
+| 首次挂载+数据渲染 | **32.8 ms** |
+| 中位 / 均值 / 最大 | 52.8 / 82.8 / 377.3 ms |
+| 渲染后 DOM | 6.1 KB / 97 标签 |
+
+**口径**：jsdom + React 19 的 createRoot/act —— 不是真实浏览器（无布局/绘制）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | 100/100 |
+| legacy | `npm run test:legacy` | 154/154 |
+| bench:react | `node scripts/bench-react.mjs` | 跑通，有数字 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.4`。
+## [1.9.4] — 2026-12-16
+
+### 一句话
+
+1.6.0 放开只读 vscode 工具并发时，它们的 execute 仍在写共享的 `state.lastBase` 并调 `bridge.setWorkspace`（内部 `restart()`）—— 两个不同 base 的并发调用会让 restart 交错。加读写锁式屏障。
+
+### 问题
+
+`lib/index.js` vscode 工具的 execute：
+
+```js
+if (base && base !== state.lastBase) { state.lastBase = base; await bridge.setWorkspace(base); }
+```
+
+桥是**单连接 + 单 workspace**（切 workspace = restart）。1.6.0 把 30 个只读 vscode 工具标成 `isConcurrencySafe: true` 后，不同 base 的并发调用会把这两步交错：double restart、connectPromise 复用、正在飞的 callTool 掉到新 workspace。1.6.0 的并发实测只覆盖了「同一 base」，没覆盖这一路。
+
+### 改
+
+- `ensureVscodeWorkspace(base)`：切 workspace 串行化（promise chain）+ 等待在飞调用结束（读写锁式屏障）
+- 同 workspace 仍走快速路径 → 并发不受影响
+- execute 用 `try/finally` 维护 in-flight 计数（任何 return 都会释放）
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试：两个不同 base 并发 → setWorkspace 最大并发度 ≤ 1 | **100/100** |
+| 临时把 ensureVscodeWorkspace 改回直接切（不串行） | **99/100，恰好该测试失败** |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.3`。
+## [1.9.3] — 2026-12-16
+
+### 一句话
+
+taint 的 systemPrompt 注入读了共享的 `state.activeSessionKey` —— 并发会话下 A 的提示词可能读到 B 的 taint。改为从官方的 `AssembleContext.session` 取会话键。
+
+### 问题
+
+`lib/index.js` 的 `service.context({ text: () => taintOf(state.activeSessionKey) })` 读的是**最近一次工具调用**的会话键。两个会话并发时它被交替覆盖：
+
+- 会话 A 的 systemPrompt 装配时 `activeSessionKey` 可能是 B → **A 看不到自己的 taint（漏报）**
+- 或反之 → A 看到 B 的 taint（误报）
+
+### 改
+
+- 官方 `PromptContext.text` 回调实际收到 `AssembleContext`（带 `session?: Session`）。现在 `text: (assembleContext) =>` 从 `assembleContext.session` 取 id。
+- 新增 `sessionIdOf(session)`，`sessionKeyOf(exec)` 复用同一取法（口径一致）。
+- 拿不到 session 时才退回 `state.activeSessionKey`（旧宿主 / 测试 / 无 session 的装配）。
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 新测试（A tainted → 装配 A 非空、装配 B 为空） | **通过** |
+| 临时改回旧逻辑 `const sk = state.activeSessionKey` | **98/99 —— 恰好该测试失败** |
+| 恢复后 `npm test` | **99/99** |
+| `npm run test:legacy` | 154/154 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.2`。
+## [1.9.2] — 2026-12-16
+
+### 一句话
+
+把 1.9.0 那次「看到 legacy 152/154 还是发了」的事故固化成结构：`release.mjs` 现在先跑门禁（test + test:legacy + check），要全绿才允许发版。
+
+### Added
+
+- **`scripts/preflight.mjs`**：`runGate({scripts})` —— 依次跑 `test` / `test:legacy` / `check`，任何失败返回 `{ok:false, failed}`，CLI 退出码 2。
+- **`release.mjs` 接入门禁**（在创建 tag 之前）：门禁失败 `process.exit(2)`，不会创建 tag/release。
+- 逃生口：`node scripts/preflight.mjs --skip` / `release.mjs --skip-tests`。
+
+### 验证（证伪）
+
+| 🧾 情形 | 结果 |
+|---|---|
+| 正常：`node scripts/preflight.mjs` | 3 个脚本全通过，exit 0 |
+| 失败：临时加 `test:__gatefail`（exit 1） | 门禁失败，exit **2** |
+| 端到端：把 `test` 改成必败，跑 `release.mjs` | **exit 2**，未创建 tag |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.1`。
+## [1.9.1] — 2026-12-16
+
+### 一句话
+
+修 1.9.0 的 sweep 太积极：它把**当前目标**也清掉了，破坏了 `prune` 与 `took-over-expired` 两个语义（legacy 152/154）。现在 sweep 跳过当前目标。
+
+### 失效现象（1.9.0 上）
+
+- `result: prune 清掉过期快照`：put(ttlMs=1) 之后 sweep 立刻把它删了 → 稍后 prune 找不到 → `pruned=0`
+- `lock: 过期锁可被抢占`：acquire 时 sweep 先删了过期锁 → 读不到 `prev` → 返回 `acquired` 而不是 `took-over-expired`
+
+### 改
+
+- `result.js`：`sweepExpired(base, limit, excludeId)` —— put 时传自己的 `body.id`
+- `lock.js`：`sweepExpiredLocks(dir, limit, excludeFile)` —— acquire 时传 `path.basename(file)`
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | 98/98 ✅ |
+| legacy | `npm run test:legacy` | **154/154 ✅**（1.9.0 上是 152/154） |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.9.0`（但 1.9.0 的 legacy 有两个失败）。
+## [1.9.0] — 2026-12-16
+
+### 一句话
+
+上轮记在案的两处「过期不删」这一轮修了：`result` 与 `lock` 的过期文件在写路径上顺带清（每次 ≤10 个）。
+
+### Changed
+
+- **`ultra_result` 的 put 顺带清理过期结果**（`lib/ops/tools/result.js`）：此前只有手动 `prune` 才删。返回里带 `purged`（0 时不出现该键）。
+- **`ultra_lock` 的 acquire 顺带清理过期锁**（`lib/ops/core/lock.js`）：此前只在「同一目标再次 acquire」时删。返回里带 `purged`。
+- 两处都只清 ≤10 个/次；读路径（page/list）不清（要快）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **98/98** ✅（+2：result/lock 清理） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.8.0`。state.json 未变。
+## [1.8.0] — 2026-12-16
+
+### 一句话
+
+`audit.jsonl` 此前无界 append + `query()` 每次读全文件；加轮转（4MB 封顶，保留一代 .1）。
+
+### Changed
+
+- **`audit.jsonl` 轮转**（`lib/ops/core/audit.js`）：超过 4MB → 挪成 `audit.jsonl.1`（只保留一代），新记录从空文件开始。**8MB 封顶**。
+- **`query()` 返回 rotatedFile + note**：轮转后的旧记录在 .1，别让人以为历史就这么多。
+- 每 50 次写才 stat 一次（写操作不频繁，没必要每次都查大小）。
+
+### 测量
+
+| 📏 | 改前 | 改后 |
+|---|---|---|
+| 单文件上限 | 无 | 4MB（+ 4MB 的 .1） |
+| `query()` 读取量 | 随历史线性增长 | ≤4MB |
+
+### 未修（记在案，下轮）
+
+| 🕳 | 现状 |
+|---|---|
+| `.ops-ultra/results/` | 有 TTL，但只在手动 prune 时删 |
+| `.ops-ultra/locks/` | 有过期判定，文件不自动删 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **96/96** ✅（+1：audit 轮转） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.7.0`。state.json 未变。
+## [1.7.0] — 2026-12-16
+
+### 一句话
+
+修掉 `taints` 桶的无界增长（容量 200，FIFO 淘汰 + 聚合 O(n)）；删掉一个永远触发不到的上限；把「量过但决定不改」的三项写进报告。
+
+### Changed
+
+- **taint 桶容量 200**（`lib/guard.js`）：`taints: Map<sessionKey, entry>` 此前无上限，长期运行会一直变大。按 Map 插入序 FIFO 淘汰最旧会话。
+- **`taintOf()` 无 key 聚合改 Set**：原先是 `all.includes(tool)`，O(n²)；现在 O(n)。
+
+### Removed
+
+- 一个拍脑袋的 `MAX_TAINT_TOOLS = 32`（同一次改动里加的）—— `TAINT_SOURCES` 只有 13 个名字，永远触发不到。已删，注释写清理由。
+
+### 测量
+
+| 📏 | 值 |
+|---|---|
+| 300 个会话写入 | 1.5 ms |
+| 聚合看到会话数 | 200（不再是 300） |
+| `taintOf()` 无 key | 20.4 µs/次 |
+
+### 被量过但决定不改（写进报告）
+
+| 📏 | 值 | 为什么不改 |
+|---|---|---|
+| `flushStats` 落盘 | 5.65 ms / 2 秒（0.28% 时间） | 异步写盘要处理与 `patchState` 交错，风险 > 收益 |
+| 面板搜索 | 60.8 µs | 用户无感 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **95/95** ✅（+1：taint 桶 300→200 淘汰最旧） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.6.0`。state.json 未变；>200 会话时最旧会话的 taint 会丢（此前不会）。
+## [1.6.0] — 2026-12-15
+
+### 一句话
+
+实测了 VS Code 桥的并发语义（**warm 两个并发 0.89×** —— 并行），把 30 个只读 `vscode_*` 工具从 exclusive 放开到并行。可并行从 **19/96 → 49/96**。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 94/94 · legacy 154/154 · check 14 入口 |
+| VS Code | 1.150.0 | 桥连上，并发测量在此环境 |
+| Windows 11（22631） | — | |
+
+### Changed
+
+- **`vscode_*` 的 `isConcurrencySafe`**：从写死 `false` 改为 `risk.hints.readOnlyHint === true`。
+  - 30 个只读（get_*/list_*/search_*/read_*/find_*…）进并行组
+  - 29 个写/执行（rename / applyEdit / executeCommand / debug_*…）保持 exclusive
+
+### 测量（为什么敢放开）
+
+| 📏 | 单次 | 两个并发 | 比值 |
+|---|---|---|---|
+| 冷启动（首次） | 948 ms | 663 ms | 0.70× |
+| **warm** | 209 ms | 186 ms | **0.89×** |
+
+机制：MCP 客户端 `pending: Map<id, …>` 按 id 分发（`lib/vscode/mcp.js:59`）；vsab-cli 的 `void dispatch(json)` 对单条不 await（`vsab-cli.cjs:1012`）。
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **94/94** ✅（+1：vscode 只读 true / 写 false） |
+| legacy | `npm run test:legacy` | 154/154 ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 桥并发 | `Promise.all` 两个 `vscode_list_workspaces` | warm 0.89× → 并行 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.5.0`。state.json 未变。
+## [1.5.0] — 2026-12-15
+
+### 一句话
+
+给面板首屏建立数据路径基线：**snapshot 44.4KB / JSON.parse 387µs / 筛选 3.8–60.8µs** —— 结论是这一层不是瓶颈；同时明确标注 React 渲染层**未测**。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 93/93 · legacy 154/154 · check 14 入口 |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`npm run bench:ui`**（`scripts/bench-ui.mjs`）：用真实 `/api/omnihands/state` handler（mock res）取 snapshot → JSON.parse → 96 工具筛选 → .preview.html 规模。DSH_HOME 隔离到项目内临时目录（不用 os.tmpdir()——它在无 env 的进程里返回 `undefined\temp`）。
+
+### 结论（实测）
+
+| 📏 | 数值 |
+|---|---|
+| snapshot 大小 | 44.4 KB（96 工具 / 11 分组） |
+| JSON.parse | 387 µs |
+| 筛选（空） | 3.8 µs |
+| 筛选（搜 ultra） | 60.8 µs |
+| 筛选（only=risk） | 6.4 µs |
+
+首屏数据路径全在微秒–亚毫秒级 → **不是瓶颈**。搜索 60.8µs 是唯一偏大的（慢 16×），但 0.06ms 用户无感，按最小改动原则不改。
+
+### 未测（诚实标注）
+
+- **真实 React diff / 浏览器布局**：本机无 react-dom，且 client.js 的 Panel 只在 `factory(require)` 内部，不导出。要测需在 DSH 客户端运行时里插桩。
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.4.0`。本版只有脚本与文档，无行为变化。
+## [1.4.0] — 2026-12-15
+
+### 一句话
+
+两类「第二套实现」被清掉：`regex.js` 曾自己复制了一份扫描遍历，与 grep/glob/replace 对「哪些文件算命中」给出过不同答案；`release.mjs` 的附件上传没有重试，1.3.0 发布时连续两次 ETIMEDOUT 只好手工重传。
+
+### 实测环境
+
+| 🧪 | 📏 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 主集 93/93 · legacy 154/154 · check 14 入口 |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`release.mjs` 附件上传重试**：最多 5 次、退避 2s×n、**只对网络错误（status 0）与 5xx 重试**（4xx 是确定性失败，立刻退出）、最终失败 `process.exit(5)` —— 不会再把「上传失败」打印成「完成」。
+
+### Changed
+
+- **`regex.js` 统一到 `core/scan.js`**：删掉它自己的 `collectFiles` + `globMatcher`（第二套实现），改用 `collectFilesAsync`。`regexAction` 变 async。
+- **`SKIP_DIRS` 并入 `.ops-ultra` / `.svn` / `.hg`**（来自 regex 旧表的安全项）；旧表里的 `vendor` / `bin` / `env` 没有并进去 —— 免得误伤 grep 的扫描范围。
+
+### 行为变化（有意，MINOR）
+
+ultra_regex 的扫描规则现在与 grep/glob/replace **完全同一套**：
+
+| 维度 | 旧 regex（自定义） | 现在（scan.js） |
+|---|---|---|
+| 大小写 | 不敏感 | **敏感** |
+| `.github` 目录 | 保留 | **跳过**（与 grep 一致） |
+| 深度上限 | 24 | **32** |
+| glob | 只支持 `*` `?` `**` | **`**`、`[]`、`{}`、`!` 排除** |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **93/93** ✅ |
+| legacy | `npm run test:legacy` | **154/154** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| grep/regex 一致性 | 同目录同 pattern | filesScanned **2 = 2**，命中文件相同，`.github` 两者都不扫 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.3.0`。state.json 未变；工具对外参数未变，但 regex 的扫描范围会回到旧规则（含 `.github`、大小写不敏感）。
+## [1.3.0] — 2026-12-15
+
+### 一句话
+
+把扫描从同步 I/O 改成「按 8ms 时间预算让出事件循环」的异步遍历。并发真实成立之后（1.2.0），同步 readdir 会阻塞同批的其它并行调用 —— 这一版把事件循环最长停顿压到 **7ms**，吞吐仍是同步的 1.45×。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 并发实测通过（单个 watch 720ms / 两个并发 708ms = 0.98×） |
+| Windows 11（22631） | — | 全部测量环境 |
+
+### Added
+
+- **`collectFilesAsync` / `collectDirsAsync`**（`lib/ops/core/scan.js`）：与同步版同一套规则（剪枝、隐藏、符号链接、深度、上限），改用 `fs.promises`。
+- **按时间预算让出**（`YIELD_BUDGET_MS = 8`）：不是「每 N 个目录」，而是「跑满 8ms 才让一次」。返回值多一个 `yields` 字段便于测量。
+
+### Changed
+
+- **`globAction` / `grepAction` / `replaceAction` 变 async**：内部 `await collectFilesAsync(...)`。调用方（工具 execute 是 async）不受影响，但**测试与脚本里的同步调用要 `await`**：`test/density.test.mjs`、`test/legacy/params.test.mjs`。
+- **`test:legacy` 改 glob**：`node --test test/legacy/` 在 Node 24 下把目录当入口模块（`Cannot find module`），改为 `node --test "test/legacy/*.test.mjs"`。
+
+### Fixed
+
+- **`test:legacy` 的 MODULE_NOT_FOUND**（Node 24 行为变化）。
+- **`branches.test.mjs` 期望 git origin**：本地 git 重置后没有 remote，补上 `origin`。
+
+### Performance
+
+2000 文件 / 401 次 readdir：
+
+| 📏 | 总耗时 | 定时器 tick | 事件循环最长停顿 |
+|---|---|---|---|
+| 同步 `collectFiles` | 110 ms | 0（全程被占） | 全程 110 ms |
+| 异步（每 32 目录让出） | 356 ms | 50 | 57 ms |
+| **异步（8ms 预算）** | **159 ms** | **31** | **7 ms** |
+
+**结论**：吞吐 1.45×（相对同步），事件循环最长停顿 7ms。结果一致（文件 2000 = 2000，目录 401 = 401）。
+
+### 并发实测（重启后，1.2.0 生效）
+
+| 场景 | 耗时 |
+|---|---|
+| 单个 `ultra_watch(700ms)` | 720 ms |
+| 两个并发 | **708 ms** |
+| 比值 | **0.98× → 并行** |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 主集 | `npm test` | **93/93** ✅ |
+| legacy | `npm run test:legacy` | **154/154** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.2.0`。state.json 未变；工具对外结果与参数未变（只有内部变 async）。
+## [1.2.0] — 2026-12-15
+
+### 一句话
+
+查出「并发响应」的真正瓶颈：**96 个工具全部串行** —— 因为我们一个都没声明 `isConcurrencySafe`，DSH 只能把它们排成独占屏障。顺带被并发实测抓出并修掉一个潜伏缺陷：taint 分桶的会话键从未真正送达模型层，且带 sessionKey 的调用会抛 ReferenceError。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ 实测程度 |
+|---|---|---|
+| DeepSeekRuntime | **0.3.0-rc.2** | 装载 96 工具；`npm test` **93/93**；check 14 入口；check:layout PASS |
+| Windows 11（22631） | — | 全部测量在此环境 |
+
+### Added
+
+- **只读工具 opt-in 并行**：为 37 个本地工具加 `isConcurrencySafe`，其中 **19 个只读工具返回 true**（其余 18 个写/命令/破坏性工具保持 exclusive）。VS Code 工具显式声明 false —— 桥是单连接 NDJSON，并发语义未实测，不赌。
+- 3 个回归断言：并发声明分布（与 catalog 只读判定**精确对齐**，不拍数字）、带 sessionKey 的调用、3 个只读调用同批 `Promise.all`。
+
+### Changed
+
+- **只读/并行安全的调用不再写 `state.lastBase`**：官方 `isConcurrencySafe` 契约要求 opt-in 执行不得修改父级拥有的状态。`lastBase` 只服务 VS Code 桥选 workspace，而桥工具全部 exclusive，独占路径写就够。
+
+### Fixed
+
+- **`activeSessionKey is not defined`（并发实测抓到）**：`let activeSessionKey` 声明在 `service.context` 所在的装配块里，`execute` 的闭包访问不到它。平时不炸是因为 `sessionKeyOf()` 多数返回空（`if (sk)` 不执行）；一旦调用带 `agent.session` 就抛 ReferenceError。
+- **由此暴露的第二层问题**：这个变量是 taint「按会话分桶」在模型层的**唯一进料口**。它写不进去 → `taintOf(undefined)` 一直退回进程汇总 → 1.2.4 声称的「按会话分桶注入」在模型层实际没生效。改为存在 `state` 上，execute 与装配块都能读写。
+
+### Performance
+
+| 📏 | 数值 |
+|---|---|
+| 可并行工具 | 19 / 37（ops 侧只读全部） |
+| 其余 18 个 ops + 59 个 vscode | exclusive（独占屏障） |
+| 热路径单次开销 | 约 8 µs（1.1.0 起） |
+
+> ⚠️ 并行的**真实效果尚未在会话里复验**：运行中的 DSH 加载的是内存里的旧模块，改盘不热重载。需要重启后并发发起两个只读工具来观察总耗时（单次 ≈1×，串行 ≈2×）。
+
+### 时间线
+
+| 🕐 时间 | 事件 | 结果 |
+|---|---|---|
+| 2026-12-15 | 查 `docs/subsystems/tools.zh.md` 的并发模型 | 发现 `isConcurrencySafe` 是并行组唯一入口 |
+| 2026-12-15 | 全仓 grep `isConcurrencySafe` | 0 命中 → 96 工具全串行 |
+| 2026-12-15 | 加声明 + 守父级状态契约 | 19 个只读 opt-in |
+| 2026-12-15 | 并发实测两个 `ultra_watch` | 抓到 `activeSessionKey is not defined` |
+| 2026-12-15 | 定位作用域并改为 state 承载 | 顺带修好 taint 分桶进料口 |
+| 2026-12-15 | 补 3 个回归断言 | 93/93 |
+
+### 参考溯源
+
+| 📚 参考 | 落地成什么 |
+|---|---|
+| DSH `docs/subsystems/tools.zh.md`：`isConcurrencySafe?` 纯同步分类器，只有 true 进并行组 | 19 个只读工具 opt-in |
+| 同上：「Opted-in executions must not mutate parent-owned state」 | 并行路径不写 `state.lastBase` |
+| 同上：`ToolExecutionMode = parallel \| exclusive`（独占屏障 + 滚动池） | 理解串行根因 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 断言 | `npm test` | **93/93** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 布局 | `npm run check:layout` | PASS ✅ |
+| 供应链 | `npm run selfcheck` | 0 问题 ✅ |
+| 并发真实效果 | 重启后并发两个只读工具 | ⚠️ 待复验 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.1.0`。state.json 未变（仍 version:1）。并发声明只影响调度，不影响工具语义。
+## [1.1.0] — 2026-12-15
+
+### 一句话
+
+围绕质量+性能做了第一轮带基线的优化：**热路径单次开销从约 57 µs 降到约 8 µs**，扫描去掉逐文件 stat（2000 文件省 121 ms），并把一条长期挂着的假缺口证伪、修好、纳入默认测试集。
+
+### 实测环境
+
+| 🧪 客户端 | 📏 版本 | ✅ 实测程度 |
+|---|---|---|
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载 96 工具；面板五视图；`npm test` **90/90**；`npm run check` 14 入口；`npm run check:layout` PASS |
+| Windows 11（22631） | — | 全部基线测量与优化在此环境完成 |
+| Node.js | ≥ 22 | 运行时要求 |
+
+### Added
+
+- **`npm run bench`**：热路径基线脚本（`scripts/bench.mjs`）。DSH_HOME 隔离到临时目录，先预热再量，覆盖 `readState` / `bumpStat` / `checkRate` / `digestArgs` / `record` / `recent` / `taintOf` / `flushStats` 与 1000 次并发排队。
+- **`npm run bench:register`**：装载与工具注册基线。实测 37 个工具 0.8 ms、96 个 1.2 ms —— 结论是「注册不是瓶颈」，写进报告避免重复怀疑。
+- **`docs/RESEARCH-PERFORMANCE.md`**：本轮研究报告（基线 / 每项优化的原理与证据 / 剩余缺口 / 复现命令）。
+
+### Changed
+
+- **`readState` 加 250ms stat 冷却窗口**：同进程写会更新 cache，窗口内不再 `statSync`。48.37 µs → **0.39 µs**（124×）。代价：外部进程改 state.json 最多延迟 250ms 生效；面板开关走同进程 `patchState`，不受影响。
+- **`withPending` 合并结果加缓存**：以「基础 state 引用 + pending 版本号」为 key，`bumpStat`/`flushStats` 时失效。64.02 µs → **0.73 µs**（88×）。
+- **`collectFiles` 加 `withBytes` 选项**（默认 false）：不再为每个文件 `statSync` 取字节数，只有 glob 的 details / sort:size 显式要。2000 文件扫描 435 ms → **313 ms**。
+- **`digestArgs` 去掉循环内重复 join**：旧实现每加一个键就 join 一次整段（O(n²)），改为累计长度。3.88 µs → **2.14 µs**；`record` 4.13 → **3.42 µs**。
+- **`record` 的 trifecta 三腿按工具缓存**：同一工具三腿恒定，不必每次重建数组。
+
+### Fixed
+
+- **`density.known-issue` 那条「公共前缀裁剪未生效」是错的**：`dirsVisited=61` 恰好是理论下界 1(packages) + 30(pN) + 30(src)。已把断言改为**精确等于 61**（更少意味着漏找，不是更快），文件改名 `test/density.test.mjs` 并**纳入默认测试集**。
+- **该文件里另外 4 条断言用旧 API**（一直红着，因为文件名不带 `.test` 没进任何集合）：`codec` 返回 `result` 不是 `value`；`regexAction` 早已不是 search+text 接口；`resultAction` 的 release 对未知 id 是**幂等成功**（ok:true + released:false），不是错误。已按当前实现重写。
+
+### Performance
+
+| 📏 操作 | 改前 | 改后 | 倍数 |
+|---|---|---|---|
+| `readState`（命中） | 48.37 µs | **0.39 µs** | 124× |
+| `readState` + pending | 64.02 µs | **0.73 µs** | 88× |
+| `digestArgs` | 3.88 µs | **2.14 µs** | 1.8× |
+| `record` | 4.13 µs | **3.42 µs** | 1.2× |
+| 2000 文件扫描 | 435 ms | **313 ms** | 省 121 ms |
+| **单次工具调用固定开销** | **约 57 µs** | **约 8 µs** | **约 7×** |
+
+### 时间线
+
+| 🕐 时间 | 事件 | 结果 |
+|---|---|---|
+| 2026-12-15 | 建热路径与装载基线 | 发现 `readState` 48 µs 是最大单项 |
+| 2026-12-15 | 修 stat 冷却 + pending 缓存 | 124× / 88× |
+| 2026-12-15 | 修 `digestArgs` O(n²) + legs 缓存 | 1.8× / 1.2× |
+| 2026-12-15 | 扫描 withBytes 惰性化 | 省 121 ms / 2000 文件 |
+| 2026-12-15 | 证伪 density 假缺口并修 4 条旧断言 | 断言 73 → 90 |
+| 2026-12-15 | 出研究报告，标注 6 项剩余缺口 | `docs/RESEARCH-PERFORMANCE.md` |
+
+### 参考溯源
+
+| 📚 参考 | 落地成什么 |
+|---|---|
+| Node.js 性能测量惯例（预热 + 多次取均值） | `scripts/bench.mjs` 的 bench() |
+| 微基准隔离（临时 HOME，避免污染真实状态） | DSH_HOME 指向 mkdtemp |
+| 算法复杂度判据（O(n²) 循环内 join） | `digestArgs` 修复 |
+| 「更快 ≠ 更少访问」的判据 | 密度测试改为精确下界 |
+
+### 验证
+
+| 🧾 项 | 命令 | 结果 |
+|---|---|---|
+| 断言 | `npm test` | **90/90** ✅ |
+| 语法 | `npm run check` | 14 入口 ✅ |
+| 布局 | `npm run check:layout` | PASS ✅ |
+| 供应链 | `npm run selfcheck` | 0 问题 ✅ |
+| 基线 | `npm run bench` | 见上表 |
+
+### 回退
+
+`dsh plugin --profile desktop add dsh-omnihands@1.0.0`，或安装 v1.0.0 附件。state.json 格式未变（仍是 version: 1），回退不需要迁移。
 ## [1.0.0] — 2026-12-15
 
 ### 一句话

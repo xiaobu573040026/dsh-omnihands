@@ -21,12 +21,12 @@ function cleanup(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 
-test("regex: 搜索返回文件、行号与行内容", () => {
+test("regex: 搜索返回文件、行号与行内容", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "a.js"), "const x = 1;\n// TODO: fix\nconst y = 2;\n");
     fs.writeFileSync(path.join(dir, "b.md"), "// TODO: docs\n");
-    const r = regexAction({ pattern: "TODO: ", path: dir, glob: "*.js" });
+    const r = await regexAction({ pattern: "TODO: ", path: dir, glob: "*.js" });
     assert.equal(r.ok, true);
     assert.equal(r.filesMatched, 1);
     assert.equal(r.matches.length, 1);
@@ -35,68 +35,68 @@ test("regex: 搜索返回文件、行号与行内容", () => {
   } finally { cleanup(dir); }
 });
 
-test("regex: 零宽模式不会死循环", () => {
+test("regex: 零宽模式不会死循环", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "a.txt"), "abcabc");
-    const r = regexAction({ pattern: "x*", path: dir, limit: 50 });
+    const r = await regexAction({ pattern: "x*", path: dir, limit: 50 });
     assert.equal(r.ok, true);
     assert.ok(r.matches.length <= 50);
   } finally { cleanup(dir); }
 });
 
-test("regex: 空替换必须显式 allowEmpty", () => {
+test("regex: 空替换必须显式 allowEmpty", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "a.txt"), "hello");
-    const r = regexAction({ pattern: "l", replacement: "", path: dir });
+    const r = await regexAction({ pattern: "l", replacement: "", path: dir });
     assert.equal(r.ok, false);
     assert.match(r.reason, /allowEmpty/);
   } finally { cleanup(dir); }
 });
 
-test("regex: confirm 才写盘，且内容正确", () => {
+test("regex: confirm 才写盘，且内容正确", async () => {
   const dir = makeDir();
   try {
     const file = path.join(dir, "a.txt");
     fs.writeFileSync(file, "version 1.0.0\nversion 1.0.0\n");
-    const preview = regexAction({ pattern: "1\\.0\\.0", replacement: "2.0.0", path: dir });
+    const preview = await regexAction({ pattern: "1\\.0\\.0", replacement: "2.0.0", path: dir });
     assert.equal(preview.mode, "preview");
     assert.equal(fs.readFileSync(file, "utf8"), "version 1.0.0\nversion 1.0.0\n");
     assert.equal(preview.preview.length, 1);
-    const wrote = regexAction({ pattern: "1\\.0\\.0", replacement: "2.0.0", path: dir, confirm: true });
+    const wrote = await regexAction({ pattern: "1\\.0\\.0", replacement: "2.0.0", path: dir, confirm: true });
     assert.equal(wrote.wrote.length, 1);
     assert.equal(fs.readFileSync(file, "utf8"), "version 2.0.0\nversion 2.0.0\n");
   } finally { cleanup(dir); }
 });
 
-test("regex: glob 过滤只命中指定扩展名", () => {
+test("regex: glob 过滤只命中指定扩展名", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "x.ts"), "hit\n");
     fs.writeFileSync(path.join(dir, "x.js"), "hit\n");
-    const r = regexAction({ pattern: "hit", path: dir, glob: "*.ts" });
+    const r = await regexAction({ pattern: "hit", path: dir, glob: "*.ts" });
     assert.equal(r.matches.length, 1);
     assert.match(r.matches[0].file, /x\.ts$/);
   } finally { cleanup(dir); }
 });
 
-test("regex: sticky 标志被剔除，扫描不会错乱", () => {
+test("regex: sticky 标志被剔除，扫描不会错乱", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "a.txt"), "aaa\n");
-    const r = regexAction({ pattern: "a", path: dir, flags: "y" });
+    const r = await regexAction({ pattern: "a", path: dir, flags: "y" });
     assert.equal(r.ok, true);
     assert.equal(r.matches.length, 3);
   } finally { cleanup(dir); }
 });
 
-test("regex: 带 BOM 的文件替换后仍保留 BOM", () => {
+test("regex: 带 BOM 的文件替换后仍保留 BOM", async () => {
   const dir = makeDir();
   try {
     const file = path.join(dir, "bom.txt");
     fs.writeFileSync(file, "\uFEFFa=b\n", "utf8");
-    const r = regexAction({ pattern: "a=b", replacement: "a=c", path: dir, confirm: true });
+    const r = await regexAction({ pattern: "a=b", replacement: "a=c", path: dir, confirm: true });
     assert.equal(r.ok, true);
     const buf = fs.readFileSync(file);
     assert.equal(buf[0], 0xef);
@@ -106,12 +106,12 @@ test("regex: 带 BOM 的文件替换后仍保留 BOM", () => {
   } finally { cleanup(dir); }
 });
 
-test("regex: 预览给出全文命中数，与实际替换数量对齐", () => {
+test("regex: 预览给出全文命中数，与实际替换数量对齐", async () => {
   const dir = makeDir();
   try {
     const file = path.join(dir, "many.txt");
     fs.writeFileSync(file, "k\nk\nk\nk\nk\n");
-    const r = regexAction({ pattern: "k", replacement: "z", path: dir, limit: 2 });
+    const r = await regexAction({ pattern: "k", replacement: "z", path: dir, limit: 2 });
     assert.equal(r.ok, true);
     assert.equal(r.preview.length, 1);
     assert.equal(r.preview[0].totalHits, 5);
@@ -120,12 +120,12 @@ test("regex: 预览给出全文命中数，与实际替换数量对齐", () => {
   } finally { cleanup(dir); }
 });
 
-test("regex: 达文件数上限时标记结果不完整", () => {
+test("regex: 达文件数上限时标记结果不完整", async () => {
   const dir = makeDir();
   try {
     fs.writeFileSync(path.join(dir, "a.txt"), "q\n");
     fs.writeFileSync(path.join(dir, "b.txt"), "q\n");
-    const r = regexAction({ pattern: "q", replacement: "w", path: dir, confirm: true, maxFiles: 1 });
+    const r = await regexAction({ pattern: "q", replacement: "w", path: dir, confirm: true, maxFiles: 1 });
     assert.equal(r.ok, true);
     assert.equal(r.partial, true);
     assert.match(String(r.previewNote), /不完整/);

@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import https from "node:https";
 import { execFileSync } from "node:child_process";
+import { runGate } from "./preflight.mjs";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -47,6 +48,17 @@ function api(method, p, body, timeout = 60000) {
   });
 }
 
+// 0) 门禁：preflight 5 关（两套测试 + check + coverage + selfcheck）全绿才允许发版。
+// 起因：1.9.0 在 legacy 152/154 的状态下发出去 —— 发版前看到了失败却没有停。
+// 逃生口 --skip-tests（只在明确知道为什么时用）。
+if (!argv.includes("--skip-tests")) {
+  const gate = runGate();
+  if (!gate.ok) {
+    console.error("发版门禁未通过（" + gate.failed + "）。修好再来，或用 --skip-tests 显式跳过。");
+    process.exit(2);
+  }
+}
+
 // 1) tag：已存在就跳过（幂等）
 const existingTag = await api("GET", `${REPO}/git/ref/tags/${tagName}`);
 if (existingTag.status === 200) {
@@ -78,18 +90,39 @@ if (has) {
   try { packed = execFileSync("npm", ["pack", "--silent"], { cwd: ROOT, encoding: "utf8", timeout: 180000, shell: true }).trim().split("\n").pop(); }
   catch (error) { console.error("npm pack 失败:", String(error && error.message).slice(0, 200)); process.exit(1); }
   const buf = await fs.readFile(path.join(ROOT, packed));
-  const up = await new Promise((resolve) => {
+
+  // 上传带重试：uploads.github.com 在这台机器上经常解析到 fake-ip（198.18.x.x），
+  // 1.3.0 发布时连续两次 ETIMEDOUT / TLS 断开，第三次才成功。
+  // 只对「网络错误（status 0）」与 5xx 重试；4xx 是确定性失败（权限、重名），立刻退出。
+  const postOne = () => new Promise((resolve) => {
     const req = https.request({ host: "uploads.github.com",
       path: `/repos/${OWNER}/${NAME}/releases/${release.body.id}/assets?name=${encodeURIComponent(packed)}`, method: "POST",
-      headers: { "user-agent": "omnihands-release/1.0", authorization: "Bearer " + TOKEN, accept: "application/vnd.github+json",
+      headers: { "user-agent": "omnihands-release/1.1", authorization: "Bearer " + TOKEN, accept: "application/vnd.github+json",
         "content-type": "application/octet-stream", "content-length": buf.length }, timeout: 180000 },
       (res) => { let o = ""; res.setEncoding("utf8"); res.on("data", (c) => (o += c));
         res.on("end", () => { let j; try { j = JSON.parse(o); } catch { j = o.slice(0, 200); } resolve({ status: res.statusCode, body: j }); }); });
-    req.on("error", (e) => resolve({ status: 0, body: String(e) }));
+    req.on("error", (e) => resolve({ status: 0, body: String(e && e.code || e) }));
+    req.on("timeout", () => { req.destroy(); resolve({ status: 0, body: "timeout" }); });
     req.write(buf);
     req.end();
   });
-  console.log("附件 ->", up.status === 201 ? up.body.name + " " + (up.body.size / 1024).toFixed(1) + "KB" : JSON.stringify(up.body).slice(0, 200));
+
+  const MAX_ATTEMPTS = 5;
+  let up = { status: 0, body: "未开始" };
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    up = await postOne();
+    if (up.status === 201) break;
+    const retryable = up.status === 0 || up.status >= 500;
+    if (!retryable) break;
+    if (attempt < MAX_ATTEMPTS) {
+      const wait = attempt * 2000;
+      console.log("附件上传第 " + attempt + " 次失败（" + up.status + " " + String(JSON.stringify(up.body)).slice(0, 100) + "），" + wait + "ms 后重试");
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  console.log("附件 ->", up.status === 201 ? up.body.name + " " + (up.body.size / 1024).toFixed(1) + "KB"
+    : "失败 " + up.status + " " + JSON.stringify(up.body).slice(0, 200));
   await fs.rm(path.join(ROOT, packed), { force: true }); // 打包产物不进工作区
+  if (up.status !== 201) { console.error("附件上传失败，发布未完成"); process.exit(5); }
 }
 console.log("完成:", tagName);

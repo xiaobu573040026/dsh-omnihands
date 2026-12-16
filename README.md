@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.17.46-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **73/73**；`npm run check` 14 个入口；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **157/157**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
 | Node.js | ≥ 22 | 运行时要求，CI 同版本 |
@@ -67,7 +67,7 @@ flowchart LR
 | 只读工具 | **49**（「只读」预设一键收敛到这一档） |
 | 破坏性工具 | **41** |
 | 接触开放世界 | **9** |
-| 测试断言 | **73** |
+| 测试断言 | **157** |
 
 ---
 
@@ -78,7 +78,7 @@ flowchart LR
 | 🗂 分组 | 📏 数量 | 工具 |
 |---|---|---|
 | 文件与路径 | 10 | `ultra_regex` 跨文件正则替换、`ultra_encoding` 编码与行尾、`ultra_write` 写入 / 精确编辑、`ultra_files` 批量读文件、`ultra_stat` 文件元数据、`ultra_diff` 文本 diff、`ultra_pathop` 复制 / 移动 / 删除、`ultra_replace` 批量替换、`ultra_glob` glob 查找、`ultra_grep` 正则搜内容 |
-| 命令与作业 | 4 | `ultra_proc` 进程与端口占用、`ultra_watch` 文件变更监听、`ultra_test` 测试 / 构建日志压缩、`ultra_sh` 命令与后台作业 |
+| 命令与作业 | 4 | `ultra_proc` 进程与端口占用、`ultra_watch` 文件变更监听、`ultra_test` 测试 / 构建日志压缩、`ultra_sh` 命令与后台作业（含 prune 清理）|
 | 代码语义 | 3 | `ultra_search` AST 结构搜索、`ultra_rewrite` AST 结构重写、`ultra_graph` 模块依赖图 |
 | 数据与格式 | 8 | `ultra_db` SQLite 直连、`ultra_archive` 归档打包 / 解压、`ultra_hash` 哈希校验、`ultra_doc` Office / PDF 抽取、`ultra_ocr` 图片 OCR、`ultra_json` JSON / YAML / CSV、`ultra_table` 表格直读、`ultra_codec` 编解码 |
 | 网络与系统 | 5 | `ultra_git` Git 语义操作、`ultra_http` HTTP 探测、`ultra_net` 端口与连通性、`ultra_tls` 证书与 DNS、`ultra_env` PATH 与环境 |
@@ -151,30 +151,37 @@ flowchart LR
 
 ### 性能：热路径零同步 I/O
 
-统计（calls/errors/lastAt）只用于展示，曾经每次调用都同步写 `state.json`（临时文件 + 备份 + rename），实测 **8.17 ms/次** —— 一个 1 ms 的工具加上它就变 9 ms。现在 `bumpStat` 只累加内存，2 秒后合并落盘一次：
+统计（calls/errors/lastAt）只用于展示。它曾经每次调用都同步写 `state.json`（临时文件 + 备份 + rename），实测 **8.17 ms/次**；现在只累加内存，2 秒后合并落盘一次。
 
-| 📏 操作 | 改前 | 改后 |
+第一轮「质量 + 性能」优化后（完整数据与逐项证据见 [docs/RESEARCH-PERFORMANCE.md](docs/RESEARCH-PERFORMANCE.md)）：
+
+| 📏 操作 | 改前 | 改后 | 倍数 |
+|---|---|---|---|
+| `readState`（命中） | 48.37 µs | **0.39 µs** | 124× |
+| `readState` + pending | 64.02 µs | **0.73 µs** | 88× |
+| `digestArgs` | 3.88 µs | **2.14 µs** | 1.8× |
+| `record` | 4.13 µs | **3.42 µs** | 1.2× |
+| 2000 文件扫描 | 435→313 ms（历史记录，口径不可复现）| **17.7 ms / 17.0 ms**（`bench` 实测 sync/async）| 见说明 |
+| **单次工具调用固定开销** | 约 57 µs（历史记录）| **7.41 µs**（`bench` 实测 `safeTool 固定开销（stub）`）| **约 7.7×** |
+
+复查：`npm run bench`（热路径，DSH_HOME 自动隔离；含 `safeTool 固定开销（stub）` 与 `2000 文件扫描` 行，直接印证上表实测值）、`npm run bench:ui`（面板首屏数据路径）、`npm run bench:register`（装载与注册，修基准后实测 96 工具 1.0 ms；修前只测到 37 个 —— 见 RESEARCH 第 66 节）。
+
+### 并发：只读工具 opt-in 并行
+
+DSH 的工具调度是**独占屏障 + 滚动池并行**：只有 `isConcurrencySafe` 返回 `true` 的调用才进并行组，其余全部 exclusive。
+
+这个声明此前**一个都没有** —— 96 个工具全部串行，模型并行发起也只是排队。现在：
+
+| 🗂 类别 | 📏 数量 | 调度 |
 |---|---|---|
-| `bumpStat` | 8.17 ms | **0.0024 ms** |
-| `readState` | 0.038 ms | 0.038 ms |
+| 本地只读工具（stat/grep/glob/diff/hash/…） | **19** | 并行（`isConcurrencySafe() === true`） |
+| VS Code 只读工具（get_*/list_*/search_*/read_*…） | **30** | 并行（桥并发已实测：warm 0.89×） |
+| 本地写 / 命令 / 破坏性工具 | 18 | 独占 |
+| VS Code 写/执行类（rename/applyEdit/executeCommand/debug_*…） | 29 | 独占 |
 
----
+按官方契约，opt-in 执行**不得修改父级拥有的状态** —— 所以并行路径不写 `state.lastBase`。
 
-## 🖥 控制面板
-
-左侧边栏点手形图标进入。一个 App bar + 五个视图，**每个视图回答一个问题**：
-
-| 👁 视图 | 回答的问题 | 主要内容 |
-|---|---|---|
-| 总览 | 现在能用什么、有什么要注意 | 两族能力卡（启用率进度条）、外泄通道摘要、「下一步建议」、预设入口、最近调用 |
-| 能力 | 哪些工具开着、怎么改 | 搜索 + 分段筛选 + 分组手风琴 + 逐工具开关（带 `[风险]` 与调用统计） |
-| 安全 | 外泄通道通不通、怎么断 | 三件套三腿明细 +「断开整条腿」+ taint 状态与清除 + 限流三档 + 预设影响预览 |
-| 调用 | 模型刚才做了什么 | 流水表（宿主工具带「宿主」标记）+ 统计 + 清空（二次确认） |
-| 设置 | 路径、主题、维护 | 状态文件、主题（跟随/浅/深）、密度、VS Code 工作区、维护动作 |
-
-**配色交还宿主**：`--oh-*` 全部是 `--dsw-alias-*` 的别名（带 fallback），宿主切深浅色时面板一起变。
-
-**键盘**：`1`–`5` 切视图，`/` 聚焦搜索，`Esc` 清空搜索 / 关闭确认条。
+> 扫描已改为异步（1.3.0）：按 8ms 时间预算让出事件循环，2 万文件时最长停顿从「全程阻塞」降到 7ms 量级。代价是吞吐 1.45×（相对同步）。
 
 ### 布局约束（改 UI 前必读）
 
@@ -254,7 +261,7 @@ preset 的 id 刻意不改：profile 里 `agent-preset-registry.selectedDefault`
 ```bash
 npm run build        # lib/ui.css + lib/client.src.js -> lib/client.js（内联 CSS）
 npm run check        # 所有 lib 入口的语法检查
-npm test             # 73 个断言
+npm test             # 157 个断言
 npm run check:layout # 复刻宿主约束跑真实布局自检（需本机 Edge）
 npm run selfcheck    # 检查本机 profile 接线（bundles / 依赖 / 路由 / 旧插件残留）
 npm run release      # 打 tag + 建 release + 挂 tgz 附件（幂等，可重跑）
@@ -267,7 +274,7 @@ lib/            宿主半体：工具注册、门控、HTTP 桥、提示词段�
 lib/ops/        37 个本地工具实现（纯 Node，零依赖）
 lib/vscode/     MCP 客户端 + 随包分发的 CLI
 lib/client.js   控制面板（由 ui.css + client.src.js 构建）
-test/           73 个断言；test/legacy/ 原 OPS 回归
+test/           157 个断言；test/legacy/ 原 OPS 回归
 docs/           设计/UI/迁移/交付模板
 vscode-extension/  VS Code 扩展（0.7.0）
 ```
@@ -280,11 +287,12 @@ vscode-extension/  VS Code 扩展（0.7.0）
 
 | 🧾 集合 | 命令 | 状态 |
 |---|---|---|
-| 主断言 | `npm test` | **73/73** ✅ |
-| 语法检查 | `npm run check` | 14 个入口 ✅ |
+| 主断言 | `npm test` | **157/157** ✅ |
+| 语法检查 | `npm run check` | 86 个文件 ✅ |
+| 覆盖率门禁 | `npm run test:coverage` | 行 83.32% / 函数 79.64% / 分支 66.69%（阈值 80 / 77，发版 5 关门禁之一）✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |
-| 原 OPS 回归 | `npm run test:legacy` | 15/16（1 项为合并前既有已知问题）⚠️ |
+| 原 OPS 回归 | `npm run test:legacy` | 154/154 ✅ |
 
 ---
 
@@ -294,7 +302,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 |---|---|---|
 | 只在 Windows + DSH 0.3.0-rc.2 实测 | ⚠️ 中 | macOS / Linux / 0.2.x 未跑过端到端；`vscode_*` 冷启动路径只有单元测试 |
 | VS Code 未启动时的冷启动 | ⚠️ 中 | 设计上会等待并自动拉起，超时行为未真机实测 |
-| `glob` 公共前缀裁剪未生效 | ⚠️ 低 | `dirsVisited=61` vs 期望 `<10`，只影响效率不影响正确性；合并前既有，文件名不带 `.test` 故不进默认集 |
+| `glob` 公共前缀裁剪 | ✅ 已验证 | 1.17.25 实测 `globs:['lib/vscode/**/*.js']` → `dirsVisited=1`、`startDir=lib/vscode`（旧记录 `dirsVisited=61` 已过时）|
 | 工具分组表是手写的 | ⚠️ 低 | `VSCODE_TOOL_META` 按 0.7.0 的 CLI 实际返回写成；扩展升级后新工具查不到会 fallback 到 `sense`，不会丢工具 |
 | 面板未接宿主 locale | ⚠️ 低 | 文案中文硬写，不随宿主语言变化 |
 | 没有截图 | ⚠️ 低 | 本版未随交付上传界面截图（交付模板要求项，此处如实标注） |

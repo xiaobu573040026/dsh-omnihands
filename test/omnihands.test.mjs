@@ -3,8 +3,10 @@ import "./test-home.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 import { TOOLS } from "../lib/ops/index.js";
 import { writeAction } from "../lib/ops/tools/files.js";
@@ -13,6 +15,9 @@ import { DEFAULT_STATE, toolEnabled, groupEnabled, patchState, bumpStat, flushSt
 import { noteCoreExecution, taintOf, resetTaint , noteExecution } from "../lib/guard.js";
 import { renderSnapshotMarkdown } from "../lib/export.js";
 import * as entry from "../lib/index.js";
+import * as auditCore from "../lib/ops/core/audit.js";
+import { resultAction } from "../lib/ops/tools/result.js";
+import { lockAction } from "../lib/ops/tools/govern.js";
 import { apply } from "../lib/index.js";
 import { presentCallOf, presentResultOf, presentationMetaOf, presentResultFromMeta } from "../lib/cards.js";
 
@@ -832,4 +837,298 @@ test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () 
   flushStats();
   assert.equal(flushStats(), false);
   assert.equal(hasPendingStats(), false);
+});
+
+// ---------- 损坏 state.json 的降级路径（子进程隔离，避开模块级 cache / stat 冷却） ----------
+// 契约（state.js:60 注释承诺）：坏文件不抛错、退回默认值、保留原文件、写 state.error.log 留证。
+// 此前零测试覆盖 —— 一次误改成「降级时覆写坏文件」就会静默丢失用户配置，没有任何门禁会拦。
+test("坏 state.json：退回默认值 + 保留原文件 + 写 error log（子进程证真）", () => {
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-corrupt-state-"));
+  try {
+    const dir = path.join(home, "omnihands");
+    fs.mkdirSync(dir, { recursive: true });
+    const bad = "{ this is not json";
+    const statePath = path.join(dir, "state.json");
+    fs.writeFileSync(statePath, bad, "utf8");
+    const probe = path.join(home, "probe.cjs");
+    fs.writeFileSync(probe, [
+      "const fs=require('fs'),path=require('path');",
+      "process.env.DSH_HOME=" + JSON.stringify(home) + ";",
+      "const s=require(" + JSON.stringify(path.join(root, "lib", "state.js")) + ");",
+      "const st=s.readState();",
+      "process.stdout.write(JSON.stringify({collab:st.vscode.groups.collaborate,raw:fs.readFileSync(" + JSON.stringify(statePath) + ",'utf8'),errLog:fs.existsSync(path.join(" + JSON.stringify(dir) + ",'state.error.log'))}));",
+    ].join("\n"), "utf8");
+    const out = execFileSync(process.execPath, [probe], { encoding: "utf8", timeout: 15000 });
+    const r = JSON.parse(out);
+    assert.equal(r.collab, false, "坏文件应退回默认值（collaborate 默认关）");
+    assert.equal(r.raw, bad, "降级绝不能覆写用户的坏文件（要保留原样供人工修复）");
+    assert.equal(r.errLog, true, "降级应写 state.error.log 留证");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------- 并发：isConcurrencySafe 声明 ----------
+// 官方 tools 子系统：只有 isConcurrencySafe 返回 true 的调用才进并行组；
+// 省略/异常/非 true 一律 exclusive（独占屏障）。我们之前一个都没声明 →
+// 96 个工具全部串行，模型并行发起也只是排队。这组断言锁住这个契约。
+
+test("只读工具 opt-in 并行，写工具保持 exclusive，且分类器纯同步不抛错", () => {
+  const defs = new Map();
+  const fakeScoped = {
+    tools: { register: (def) => { defs.set(def.name, def); return () => {}; } },
+    get: () => undefined,
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = {
+    tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  assert.ok(defs.size >= 37, "应注册 37 个本地工具，实际 " + defs.size);
+
+  // 抽样：这几类必须是对应的一侧
+  assert.equal(defs.get("ultra_stat").isConcurrencySafe(), true, "只读工具应可并行");
+  assert.equal(defs.get("ultra_grep").isConcurrencySafe(), true, "只读工具应可并行");
+  assert.equal(defs.get("ultra_write").isConcurrencySafe(), false, "写工具必须独占");
+  assert.equal(defs.get("ultra_sh").isConcurrencySafe(), false, "命令执行必须独占");
+  assert.equal(defs.get("ultra_pathop").isConcurrencySafe(), false, "破坏性工具必须独占");
+
+  // 每个工具都必须有这个方法，且调用它不抛异常、返回 boolean（官方：异常也算 exclusive，
+  // 但我们不该依赖这个兜底 —— 异常说明分类器本身有 bug）
+  for (const [name, def] of defs) {
+    assert.equal(typeof def.isConcurrencySafe, "function", name + " 缺 isConcurrencySafe");
+    let v;
+    assert.doesNotThrow(() => { v = def.isConcurrencySafe({}); }, name + " 的分类器抛异常");
+    assert.equal(typeof v, "boolean", name + " 的返回值不是 boolean");
+  }
+
+  const parallelCount = [...defs.values()].filter((d) => d.isConcurrencySafe()).length;
+  // 与 catalog 的只读判定精确对齐：可并行数 = ops 工具里 readOnlyHint 为 true 的数量。
+  // 不拍数字 —— 拍的数字会随工具增减而假通过或假失败。
+  const expected = TOOLS.filter((tool) =>
+    riskOf(tool.name, { danger: (OPS_TOOL_META[tool.name] || {}).danger, kind: "ops" }).hints.readOnlyHint === true,
+  ).length;
+  assert.equal(parallelCount, expected, "可并行工具数应等于只读工具数");
+  assert.ok(parallelCount >= 15, "只读工具占比异常低：" + parallelCount + "/" + defs.size);
+});
+
+// ---------- 回归：带 sessionKey 的调用 ----------
+// 2026-12-15 由并发实测抓到：execute 里对 activeSessionKey 赋值会抛 ReferenceError，
+// 因为它的 let 声明在 service.context 所在的装配块里，execute 的闭包访问不到。
+// 平时不炸是因为 sessionKeyOf 多数返回空（if (sk) 不执行）；一旦调用带 agent.session
+// 就抛错，而且它正是 taint「按会话分桶」的唯一进料口 —— 断了等于没分桶。
+test("带 sessionKey 的调用不抛 ReferenceError（并发与 taint 分桶的进料口）", async () => {
+  const defs = new Map();
+  const fakeScoped = {
+    tools: { register: (def) => { defs.set(def.name, def); return () => {}; } },
+    get: () => undefined,
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && services.includes("tools")) fn(fakeScoped);
+      return undefined;
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = {
+    tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+
+  const exec = { agent: { session: { id: "session-regress-1" } }, signal: { aborted: false } };
+  const def = defs.get("ultra_stat");
+  assert.ok(def, "ultra_stat 应已注册");
+
+  // 关键断言：不抛错。旧实现在这里抛 ReferenceError。
+  const out = await def.execute({ paths: [path.join(ROOT, "package.json")] }, exec);
+  assert.ok(out && typeof out === "object", "应返回结构化结果");
+  assert.equal(out.ok, true, JSON.stringify(out).slice(0, 200));
+});
+
+test("并发调用同一个只读工具不会互相破坏（同批 Promise.all）", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (def) => { defs.set(def.name, def); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(s, fn) { if (Array.isArray(s) && s.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+
+  const def = defs.get("ultra_stat");
+  const exec = { agent: { session: { id: "session-par-1" } }, signal: { aborted: false } };
+  const results = await Promise.all([
+    def.execute({ paths: [path.join(ROOT, "package.json")] }, exec),
+    def.execute({ paths: [ROOT] }, exec),
+    def.execute({ paths: [path.join(ROOT, "package.json"), ROOT] }, exec),
+  ]);
+  assert.equal(results.length, 3);
+  assert.ok(results.every((r) => r && r.ok === true), JSON.stringify(results.map(r => r.ok)));
+});
+
+// ---------- 并发：vscode 只读工具（2026-12-15 桥并发实测后放开） ----------
+test("vscode 只读工具也 opt-in 并行，写/执行类保持 exclusive", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (def) => { defs.set(def.name, def); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const vs = ["get_diagnostics", "read_files", "list_workspaces", "rename_symbol", "apply_edit", "execute_command", "debug_start"];
+  // debug_start 属 collaborate 组，默认关闭（见 state 测试），此处不注册；其余为默认启用的只读/写工具
+  const fakeBridge = {
+    tools: vs.map((n) => ({ name: n, title: n, description: "d", inputSchema: { type: "object" } })),
+    status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "",
+    restart: async () => ({ state: "connected" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  // vscode 工具是在 bridge.connect() 之后的微任务里注册的（syncVscodeTools 不随 apply 同步跑）
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(defs.has("vscode_get_diagnostics"), "vscode 工具应已注册");
+  // 只读：并行
+  assert.equal(defs.get("vscode_get_diagnostics").isConcurrencySafe(), true, "get_diagnostics 是只读");
+  assert.equal(defs.get("vscode_read_files").isConcurrencySafe(), true, "read_files 是只读");
+  assert.equal(defs.get("vscode_list_workspaces").isConcurrencySafe(), true, "list_workspaces 是只读");
+  // 写/执行：独占
+  for (const name of ["vscode_rename_symbol", "vscode_apply_edit", "vscode_execute_command"]) {
+    assert.equal(defs.get(name).isConcurrencySafe(), false, name + " 必须独占");
+  }
+});
+
+// ---------- taint 桶有上限（2026-12-16） ----------
+// 此前 taints 是 Map 无界增长：长期运行的实例（几十上百个会话）会让它一直变大，
+// 而 taintOf() 无 key 的聚合还要遍历整张表。现在按插入序 FIFO 淘汰，容量 200。
+test("taint 桶有上限：300 个会话只留最近 200，最旧被淘汰", () => {
+  resetTaint();
+  for (let i = 0; i < 300; i += 1) noteExecution("ultra_http", {}, "sess-" + i);
+  const agg = taintOf();
+  assert.equal(agg.sessions, 200, "聚合应只看到 200 个活跃会话，实际 " + agg.sessions);
+  assert.equal(taintOf("sess-299").active, true, "最新的会话应在");
+  assert.equal(taintOf("sess-0").active, false, "最旧的会话应被淘汰");
+  resetTaint();
+});
+
+// ---------- audit 轮转（2026-12-16） ----------
+// 此前 audit.jsonl 无界 append；query() 每次 readFileSync 整个文件 + JSON.parse 所有行。
+// 现在超过 4MB 就把当前文件挪成 .1（只保留一代），新记录从空文件开始 —— 8MB 封顶。
+test("audit 轮转：超过 4MB 后旧文件挪成 .1，新文件从空开始", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-audit-"));
+  try {
+    const file = auditCore.auditPath(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "x".repeat(4.2 * 1024 * 1024) + "\n");
+    for (let i = 0; i < 60; i += 1) auditCore.record({ tool: "t", action: "a", cwd: dir });
+    assert.ok(fs.existsSync(file + ".1"), "应发生轮转（audit.jsonl.1 应存在）");
+    const size = fs.statSync(file).size;
+    assert.ok(size < 20000, "轮转后新文件应很小，实际 " + size + " 字节");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- .ops-ultra 目录的自动清理（2026-12-16） ----------
+// 此前 result 只有手动 prune 才删、lock 只在「同一目标再次 acquire」时删 ——
+// 过期条目会一直留在磁盘上。现在写路径（put / acquire）顺带清一小批。
+test("result: put 会顺带清理过期条目（purged 计数）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-res-"));
+  try {
+    // 手工放一个已过期的结果文件（ttlMs:0 的 put 会被自己 sweep 立刻删掉，
+    // 测不出「第二次 put 清理第一次」——所以直接构造过期文件）
+    const resDir = path.join(dir, ".ops-ultra", "results");
+    fs.mkdirSync(resDir, { recursive: true });
+    const expiredFile = path.join(resDir, "r-expired-test.json");
+    fs.writeFileSync(expiredFile, JSON.stringify({
+      id: "r-expired-test", createdAt: "2000-01-01T00:00:00.000Z", count: 1, fields: null, items: [1],
+      expiresAt: "2000-01-01T00:00:00.000Z",
+    }));
+    const b = resultAction({ action: "put", items: [4, 5], cwd: dir });
+    assert.equal(b.ok, true, JSON.stringify(b).slice(0, 200));
+    assert.ok((b.purged ?? 0) >= 1, "put 应顺带清理过期条目，purged=" + b.purged);
+    assert.equal(fs.existsSync(expiredFile), false, "过期结果文件应被删掉");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lock: acquire 会顺带清理过期锁文件", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-lock-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.txt"), "x");
+    fs.writeFileSync(path.join(dir, "b.txt"), "y");
+    const r1 = lockAction({ action: "acquire", path: "a.txt", cwd: dir });
+    assert.equal(r1.ok, true, JSON.stringify(r1).slice(0, 200));
+    assert.ok(r1.lockFile, "应返回 lockFile");
+    // 把它改成过期
+    const rec = JSON.parse(fs.readFileSync(r1.lockFile, "utf8"));
+    rec.at = 0;
+    fs.writeFileSync(r1.lockFile, JSON.stringify(rec));
+    // acquire 另一个目标（同目录 → 同 locks 目录）→ 触发 sweep
+    const r2 = lockAction({ action: "acquire", path: "b.txt", cwd: dir });
+    assert.equal(r2.ok, true, JSON.stringify(r2).slice(0, 200));
+    assert.equal(fs.existsSync(r1.lockFile), false, "过期锁文件应被 sweep 清掉");
+    assert.ok((r2.purged ?? 0) >= 1, "应报告 purged，实际 " + r2.purged);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- taint context 的会话分桶（2026-12-16） ----------
+// AssembleContext.session 是本次装配的会话。之前 context.text 读共享的
+// state.activeSessionKey（最近一次工具调用）—— 并发会话会互相覆盖：
+// A 的 systemPrompt 可能读到 B 的 taint（漏报/误报）。
+test("taint context 按装配 session 分桶（不再读共享 activeSessionKey）", () => {
+  resetTaint();
+  const { ctx } = mountPrompt();
+  noteExecution("ultra_http", {}, "session-A");
+  const withA = ctx.text({ session: { id: "session-A" } });
+  const withB = ctx.text({ session: { id: "session-B" } });
+  assert.ok(withA.length > 0, "A 已 taint，装配 A 的会话应看到标记");
+  assert.equal(withB, "", "B 未 taint，不能因为 A 被 taint 就看到标记");
+  resetTaint();
+});
+
+// ---------- vscode 工作区切换的并发屏障（2026-12-16） ----------
+// 桥是单连接 + 单 workspace：切 workspace = restart。1.6.0 把只读 vscode 工具
+// 标成可并发后，两个不同 base 的并发调用会让两次 restart 交错。
+test("vscode 不同 base 并发：setWorkspace 不并发（切 workspace 串行）", async () => {
+  const defs = new Map();
+  let activeWs = 0, maxWs = 0;
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "d", description: "d", inputSchema: { type: "object" } }],
+    status: () => ({ state: "connected" }),
+    connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }),
+    setWorkspace: async () => {
+      activeWs += 1; maxWs = Math.max(maxWs, activeWs);
+      await new Promise((r) => setTimeout(r, 10));
+      activeWs -= 1;
+      return "ok";
+    },
+    restart: async () => ({ state: "connected" }),
+    refreshTools: async () => [],
+  };
+  const wd = { get: (s) => (s && s.id === "A" ? "C:/wa" : "C:/wb") };
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); },
+    get: (k) => (k === "workingDirectory" ? wd : undefined),
+    on() {},
+  };
+  entry.apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("vscode_get_diagnostics");
+  assert.ok(tool, "vscode 工具应已注册");
+  await Promise.all([
+    tool.execute({}, { agent: { session: { id: "A" } } }),
+    tool.execute({}, { agent: { session: { id: "B" } } }),
+  ]);
+  assert.ok(maxWs <= 1, "setWorkspace 不得并发，实际最大并发 " + maxWs);
 });

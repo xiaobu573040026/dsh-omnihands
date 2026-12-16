@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function mountClient() {
+function mountClient(opts = {}) {
   const source = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
   const registered = [];
   const styles = [];
@@ -63,15 +63,20 @@ function mountClient() {
   new Function("window", "document", "module", "exports", "require", source)(globalThis.window, globalThis.document, mod, mod.exports, req);
   const built = globalThis.__entry.factory(req);
 
+  const listeners = {};
   const ctx = {
     slots: {
       inject: (_name, fn) => fn(),
       register: (opts, component) => { registered.push({ opts, component }); return () => {}; },
     },
-    get: () => undefined,
+    get: (name) => (name === "locale" ? opts.locale : undefined),
+    on: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); return () => {}; },
   };
   built.apply(ctx);
-  return { registered, built, styles };
+  return {
+    registered, built, styles,
+    fire: (name, ...args) => (listeners[name] || []).forEach((fn) => fn(...args)),
+  };
 }
 
 test("slot 注册物是模块作用域的稳定组件（不是渲染期新建的内联箭头）", () => {
@@ -110,4 +115,74 @@ test("客户端的顶端导出仍然是 apply + inject（Loader 契约）", () =
 test("样式只注入一次，且带插件标记（HMR/重载时不会叠加）", () => {
   const { styles } = mountClient();
   assert.ok(styles.length <= 1, "多次注入 style 标签会叠加样式");
+});
+
+
+test("i18n：zh 原样返回，setLang('en') 后 T() 返回英文，缺项回退原文", () => {
+  const { built } = mountClient();
+  const { T, setLang } = built.__i18n;
+  assert.equal(T("总览"), "总览");
+  setLang("en-US");
+  assert.equal(T("总览"), "Overview");
+  assert.equal(T("不存在的键"), "不存在的键");
+  setLang("zh-CN");
+  assert.equal(T("总览"), "总览");
+});
+
+test("i18n：apply(ctx) 从 ctx.get('locale') 读宿主语言（en → 英文）", () => {
+  const { built } = mountClient({ locale: { getLocale: () => "en-US" } });
+  assert.equal(built.__i18n.T("总览"), "Overview");
+});
+
+test("i18n：locale/change 事件会切换 T()（zh → en）", () => {
+  let cur = "zh-CN";
+  const m = mountClient({ locale: { getLocale: () => cur } });
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+  cur = "en-US";
+  m.fire("locale/change");
+  assert.equal(m.built.__i18n.T("总览"), "Overview");
+});
+
+test("i18n：没有 locale 服务时退回中文（插件照常启动）", () => {
+  const { built } = mountClient();
+  assert.equal(built.__i18n.T("总览"), "总览");
+});
+
+
+// 2026-12-16：i18n 只改了产物 lib/client.js，没改源 lib/client.src.js ——
+// 发版时 npm pack 触发 prepack（build-client.mjs）把产物重建，i18n 被静默覆盖（1.14.0 / 1.14.1 两次）。
+// 这条测试让「只改产物不改源」当场挂掉。
+test("client.js 与 client.src.js 同步（build 结果逐字节一致）", () => {
+  const css = fs.readFileSync(path.join(ROOT, "lib", "ui.css"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "lib", "client.src.js"), "utf8");
+  const built = src.replace("__OH_CSS__", JSON.stringify(css));
+  const actual = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  assert.equal(actual, built, "lib/client.js 与 build(client.src.js + ui.css) 不一致 —— 改 lib/client.src.js 后跑 npm run build");
+});
+
+// 2026-12-16 v1.17.46 回归：两个「点了没反应」故障
+test("i18n：syncLocaleFromHost 在面板挂载时补读宿主语言（修复重启/HMR 偶发英文）", () => {
+  let cur = "zh-CN";
+  const m = mountClient({ locale: { getLocale: () => cur } });
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+  assert.equal(typeof m.built.__i18n.syncLocaleFromHost, "function", "syncLocaleFromHost 未暴露");
+  // 模拟宿主语言已切到 en，但 locale/change 事件早于面板挂载丢失：
+  // 主动同步一次应能补上，界面不再停在英文之外的错误语言
+  cur = "en-US";
+  m.built.__i18n.syncLocaleFromHost();
+  assert.equal(m.built.__i18n.T("总览"), "Overview");
+  // 反向：宿主切回中文，同步后恢复中文
+  cur = "zh-CN";
+  m.built.__i18n.syncLocaleFromHost();
+  assert.equal(m.built.__i18n.T("总览"), "总览");
+});
+
+test("toggleTool：在关闭的组里启用工具时追加组启用 op（修复开关弹回）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
+  // 结构断言：toggleTool 内必须先根据父组 enabled 追加 setVscodeGroup/setGroup，再发 setVscodeTool
+  assert.match(src, /if \(next && tool\.enabled === false\)/, "缺少组联动触发条件");
+  assert.match(src, /setVscodeGroup[\s\S]{0,200}enabled: true/, "缺少启用父组的操作");
+  const setToolAt = src.indexOf("setVscodeTool\", name: tool.name");
+  const setGroupAt = src.indexOf("setVscodeGroup\", group: parent.id");
+  assert.ok(setGroupAt > 0 && setToolAt > 0 && setGroupAt < setToolAt, "组启用 op 必须在工具 op 之前");
 });
