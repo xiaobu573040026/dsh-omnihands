@@ -191,7 +191,7 @@ test("后端 setVscodeGroup 启用时显式写 true，不用 delete（修复开�
   const src = fs.readFileSync(path.join(ROOT, "lib", "bridge.js"), "utf8");
   const m = src.match(/setVscodeGroup[\s\S]{0,320}/);
   assert.ok(m, "找不到 setVscodeGroup 分支");
-  assert.match(m[0], /draft\.vscode\.groups\[op\.group\] = op\.enabled !== false/,
+  assert.match(m[0], /draft\.vscode\.groups\[op\.group\] = (?:op\.enabled !== false|!off\(op\.enabled\))/,
     "启用组必须显式写 true —— delete 键会被 DEFAULT.collaborate=false 补回，导致开关打不开");
   assert.doesNotMatch(m[0], /delete draft\.vscode\.groups\[op\.group\]/, "不能再用 delete 表达启用");
 });

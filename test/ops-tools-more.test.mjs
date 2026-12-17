@@ -196,6 +196,54 @@ test("bridge 写操作 CSRF 加固：非 application/json 的 POST 被 415 拒�
   }
 });
 
+
+// 1.17.54：enabled 的布尔语义 —— 字符串 "false"/"0" 与 0 也算关闭。
+test("bridge /mutate：enabled 传 \"false\"/\"0\"/0 也算关闭（1.17.54）", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  const state = await import("../lib/state.js");
+  const routes = makeRoutes({
+    bridge: { tools: [], status: () => ({ state: "idle" }), restart: async () => ({ state: "idle" }), refreshTools: async () => [] },
+    registry: { has: () => false, size: 0 },
+    readState: state.readState, patchState: state.patchState,
+    syncAll: () => {}, syncOpsTools: () => {}, syncVscodeTools: () => {},
+    toolMeta: cat.OPS_TOOL_META, opsGroups: cat.OPS_GROUPS, vscodeGroups: cat.VSCODE_GROUPS, opsTools: TOOLS,
+    statePath: state.STATE_PATH, stateDir: state.STATE_DIR, pluginName: "omnihands", getWorkspace: () => ROOT,
+  });
+  const route = routes.find((r) => r.path.endsWith("/mutate"));
+  const call = async (body) => {
+    let status = null; let out = null;
+    const res = { writeHead: (s) => { status = s; }, end: (s) => { try { out = JSON.parse(s); } catch { out = s; } } };
+    const req = {
+      headers: { host: "127.0.0.1:1", "content-type": "application/json" },
+      method: "POST",
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); },
+    };
+    await route.handler(req, res);
+    return { status, out };
+  };
+  try {
+    let r = await call({ ops: [{ op: "setTool", name: "ultra_stat", enabled: "false" }] });
+    assert.equal(r.status, 200);
+    assert.equal(state.readState().tools.ultra_stat, false, 'setTool enabled:"false" 必须关掉工具');
+    r = await call({ ops: [{ op: "setTool", name: "ultra_stat", enabled: true }] });
+    assert.equal(state.readState().tools.ultra_stat, undefined, "setTool enabled:true 必须恢复（删键）");
+    r = await call({ ops: [{ op: "setGroup", group: "fs", enabled: "false" }] });
+    assert.equal(state.readState().groups.fs, false, 'setGroup enabled:"false" 必须关掉组');
+    r = await call({ ops: [{ op: "setGroup", group: "fs", enabled: true }] });
+    assert.equal(state.readState().groups.fs, true, "setGroup enabled:true 必须开组");
+    r = await call({ ops: [{ op: "setVscodeGroup", group: "collaborate", enabled: "0" }] });
+    assert.equal(state.readState().vscode.groups.collaborate, false, 'setVscodeGroup enabled:"0" 必须关组');
+    r = await call({ ops: [{ op: "setVscodeTool", name: "get_diagnostics", enabled: 0 }] });
+    assert.equal(state.readState().vscode.disabledTools.get_diagnostics, false, "setVscodeTool enabled:0 必须关工具");
+    r = await call({ ops: [{ op: "setTool", name: "ultra_stat", enabled: false }] });
+    assert.equal(state.readState().tools.ultra_stat, false, "布尔 false 仍然关闭");
+  } finally {
+    state.patchState((d) => { d.tools = {}; d.groups = {}; d.vscode.groups = {}; d.vscode.disabledTools = {}; });
+  }
+});
+
 test("bridge /mutate 带 application/json 不被 415 拦（CSRF 加固不误伤面板请求）", async () => {
   const { makeRoutes } = await import("../lib/bridge.js");
   const routes = makeRoutes({ getWorkspace: () => ROOT });

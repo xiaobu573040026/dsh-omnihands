@@ -1702,3 +1702,23 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 - 回归：167/167、legacy 155/155、覆盖率 行 83.74 / 函数 80.88 / 分支 66.72（均↑）。
 
 **教训**：适配先证伪「有没有真变化」——三包逐文件比较的 0 差异，比「看起来应该兼容」值钱；「禁用」类门控要在任何副作用之前。
+
+---
+
+## 八十一、/mutate 的 enabled 布尔语义：字符串 "false" 想关反被开（1.17.54）
+
+**发现路径**：上轮遗留的「applyOps 对 enabled 类型不严」终于实测。用最小 deps 直接调 `/mutate` 探针：
+- `{op:"setTool", name:"ultra_stat", enabled:"false"}` → 读回 `state.tools.ultra_stat === undefined`（= 启用）—— 想关的反被开；
+- `{op:"setGroup", group:"fs", enabled:"false"}` → `state.groups.fs === true`；
+- 根因：`op.enabled !== false` —— 只有真布尔 false 才算关闭，字符串 "false"/"0" 一律被当成「开」。
+同一函数里 `setVscode` 却要求 `typeof op.enabled === "boolean"`，口径也不一致。
+
+**修复**：`off(v) = v === false || v === "false" || v === 0 || v === "0"`，四处判定统一走它；缺省与 true 仍为「开」（与旧行为一致）。
+
+**验证**：新增 1 条测试（经 /mutate 路由最小 deps，完整链路：body 解析 → guardPost → applyOps → patchState → 读回）；
+证伪：还原旧版判定 → 该测试 FAIL（45/46）→ 还原 PASS；全量 168/168、legacy 155/155；
+覆盖率 行 85.11 / 函数 81.36 / 分支 66.63（行、函数较基线↑，因新测试补覆盖了 applyOps 全句）。
+
+**顺带**：client-slots 有一条源码文本断言硬匹配字面量 `op.enabled !== false`，已放宽为接受等价写法 `!off(op.enabled)`。
+
+**教训**：「API 类型宽松」不是理论问题 —— 一张探针表就能证到。JS 的 `!== false` 只接受真布尔，字符串 "false" 会静默走到 else。

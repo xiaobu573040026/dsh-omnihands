@@ -14,6 +14,41 @@
 
 ---
 
+## [1.17.54] — 2026-12-17
+
+### 一句话
+
+/mutate 的 `enabled` 布尔语义修正：字符串 `"false"` / `"0"` / `0` 之前被当成「开启」（想关的反被打开），现在一律算关闭。168/168。
+
+### 缺口
+
+- `bridge.js` 的 `applyOps` 用 `op.enabled !== false` 判定 setTool / setGroup / setVscodeGroup / setVscodeTool：JSON 里是字符串 `"false"` 或 `"0"` 时 `!== false` 为真 → 当成「启用」→ delete 键 → 工具保持开启；
+- 同一函数里 `setVscode` 却要求 `typeof op.enabled === "boolean"`，口径不一致；
+- 实测（最小 deps 探针）：`{op:"setTool",enabled:"false"}` → `state.tools.ultra_stat === undefined`（启用）；`{op:"setGroup",enabled:"false"}` → `groups.fs === true`。
+
+### 修复
+
+- `applyOps` 顶部新增 `off(v) = v === false || v === "false" || v === 0 || v === "0"`；
+- setTool / setGroup / setVscodeGroup / setVscodeTool 四处判定统一走 `off()`（缺省 undefined 与布尔 true 仍为「开」，与原来一致；布尔 false 不变）；
+- 新增 1 条测试：经 `/mutate` 路由（最小 deps，完整链路）跑 `"false"/"0"/0/true/false`；
+- 同步 1 条原本硬匹配字面量 `op.enabled !== false` 的源码文本断言（client-slots），允许等价改写 `!off(op.enabled)`。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 168/168（167 + 1 新测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.11 / 函数 81.36 / 分支 66.63（行、函数较基线↑；新测试补覆盖了 applyOps 全句）|
+| 证伪：还原旧版 enabled 判定 | 新测试 FAIL（45/46）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.53`；本地 `.tmp-bridge.bak-1.17.53` 可还原。
+
+---
+
 ## [1.17.53] — 2026-12-17
 
 ### 一句话
