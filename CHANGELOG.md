@@ -14,6 +14,41 @@
 
 ---
 
+## [1.18.6] — 2026-12-17
+
+### 一句话
+`history.js` 的调用记录改成环形缓冲（原来每次满容量 `splice(0,n)` 要移动 200 个元素）：`record` 中位 **5.04µs → 1.68µs（约 -67%）**；并首次固化性能基线（`work/refs/PERF-BASELINE.md`）。178/178。
+
+### 缺口
+
+- `lib/history.js` 的 `record` 用 `items.push(...)` + `if (items.length > CAPACITY) items.splice(0, items.length - CAPACITY)`：满容量后每次调用都要移动 200 个元素（O(n)）；
+- `history` 的 `record / recent / stats` 此前**没有任何直接测试**（只有 audit 的 record 被测过），行为改坏不会被发现；
+- 性能维度前几轮没量过，没有可对比的基线。
+
+### 修复
+
+- `history.js` 改环形缓冲（`ring` 定长 200 + `head` 指针 + `size`），写入 O(1)；`recent()` 按索引回读、`stats()` 遍历有效槽位、`clear()` 清空；语义不变；
+- 新增 1 条测试：record 205 次后 `recent(40)` 返回最新 40 条（逆序、不跳号）、`stats().total === 200`、`clear()` 清零；
+- 新增 `work/refs/PERF-BASELINE.md`：bench.mjs 全表 + record 精确微基准，作为后续对比基线。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 178/178（177 + 1 history 测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.60 / 函数 81.76 / 分支 67.17（函数↑0.26）|
+| 精确基准：旧 record | 3.815 / 5.287 / 5.037 µs/op（中位 5.04）|
+| 精确基准：新 record | 2.158 / 1.679 / 1.523 µs/op（中位 1.68）|
+| 裸 micro-bench | splice 0.37–0.48 µs/op vs ring 0.017–0.022 µs/op（20 倍）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.5`；本地 `.tmp-history.bak-1.18.5` 可还原。
+
+---
+
 ## [1.18.5] — 2026-12-17
 
 ### 一句话

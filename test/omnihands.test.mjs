@@ -526,6 +526,30 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- history 调用记录（1.18.6：此前 record/recent/stats 无直接测试） ----------
+
+test("history: record/recent/stats 行为 + 满容量后仍返回最新 40 条", async () => {
+  const history = await import("../lib/history.js");
+  history.clear();
+  try {
+    for (let i = 0; i < 205; i += 1) {
+      history.record({ tool: "ultra_stat", args: { path: "f" + i + ".txt" }, ok: i % 10 !== 0, ms: i });
+    }
+    const top = history.recent(1)[0];
+    assert.ok(top && typeof top.seq === "number", "recent(1) 应有最新一条");
+    const r = history.recent(40);
+    assert.equal(r.length, 40, "recent(40) 应返回 40 条");
+    assert.equal(r[0].seq, top.seq, "第一条是最新");
+    assert.equal(r[39].seq, top.seq - 39, "第 40 条是 top-39（逆序、不跳号）");
+    const s = history.stats();
+    assert.equal(s.total, 200, "容量 200，超过后仍为 200");
+    assert.equal(s.capacity, 200);
+    assert.ok(s.failed > 0, "失败计数应 > 0");
+  } finally {
+    history.clear();
+  }
+  assert.equal(history.stats().total, 0, "clear 后清零");
+});
 // ---------- 限流门控（1.18.4：此前 checkRate / rate-limited 零覆盖） ----------
 
 test("checkRate：超过 limits 返回 rate-limited（含 retryAfterMs）", async () => {

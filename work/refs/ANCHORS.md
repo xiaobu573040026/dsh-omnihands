@@ -49,3 +49,9 @@
 - 关联锚点：A-007
 - 文件：scripts/release.mjs apiRetry；test/omnihands.test.mjs 守卫
 - 反证条件：若还原旧 release.mjs 守卫仍过，则重试不存在。
+### A-009 bench 单次数字有噪声，对比要取中位或大样本（1.18.6）
+- 触发词：bench / 性能对比 / 噪声 / record / splice / 环形缓冲
+- 事实：bench.mjs 单次跑 record 量到 2.66µs（新实现下 1.17–1.39），但旧实现单次也能量到 1.45µs —— 单次不可信。改 50000 次微基准 3 轮取中位：旧 5.04µs → 新 1.68µs（-67%）。裸 splice vs ring 20 倍。
+- 关联锚点：A-001
+- 文件：work/refs/PERF-BASELINE.md；lib/history.js 环形缓冲
+- 反证条件：若多次运行中位不显著，则该优化无收益。

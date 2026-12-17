@@ -8,3 +8,4 @@
 2026-12-17 11:40 [决定] 补限流门控测试（checkRate 零覆盖）→ 176/176，index.js 行覆盖 89.38→90.80，证伪 if(false) 时 FAIL。
 2026-12-17 11:55 [决定] 1.18.4 发版首次 sync 遇 POST /git/trees ENOTFOUND → exit 1 → 加 apiRetry 写请求重试 → 重试后 sync exit 0，release 一次过（附件 ECONNRESET 自动重试成功）。
 2026-12-17 12:05 [决定] 给 release.mjs 的 tag/release 请求加重试 → 177/177，证伪旧版守卫 FAIL。
+2026-12-17 12:20 [决定] 性能维度首量：bench 全表 → record 2.66µs 偏高 → 环形缓冲 → 精确微基准 5.04→1.68µs；发现单次 bench 噪声大，改用多次中位。
