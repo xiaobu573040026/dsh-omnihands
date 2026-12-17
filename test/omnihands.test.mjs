@@ -1044,6 +1044,8 @@ test("release.mjs：tag / release 的读写也有瞬时失败重试", () => {
   assert.match(src, /apiRetry\("POST", `\$\{REPO\}\/git\/refs`/, "建 tag 要重试");
   assert.match(src, /apiRetry\("POST", `\$\{REPO\}\/releases`/, "建 release 要重试");
   assert.match(src, /status === 422/, "建 release 撞已存在要回读一次");
+  assert.match(src, /attempts = 5/, "release 的 apiRetry 次数应提到 5（1.18.22）");
+  assert.match(src, /Math\.min\(8000, 1000 \* 2 \*\* i\)/, "release 退避应为指数（封顶 8s）");
 });
 test("sync.mjs：读/写请求与 blob 上传都有瞬时失败重试", () => {
   const src = fs.readFileSync(path.join(ROOT, "scripts", "sync.mjs"), "utf8");
@@ -1051,6 +1053,8 @@ test("sync.mjs：读/写请求与 blob 上传都有瞬时失败重试", () => {
   assert.match(src, /async function apiGet\(/, "读请求要有重试包装 apiGet");
   assert.match(src, /async function apiRetry\(/, "写请求要有重试包装 apiRetry");
   assert.match(src, /if \(transient\(r\.status\) && attempt <= 3\)/, "blob 上传的非限速失败也要重试");
+  assert.match(src, /attempts = 5/, "读请求重试次数应提到 5（1.18.22）");
+  assert.match(src, /Math\.min\(8000, 800 \* 2 \*\* i\)/, "apiGet 退避应为指数（封顶 8s）");
   assert.match(src, /apiRetry\("POST", REPO \+ "\/git\/trees"/, "建树 POST 要重试（ENOTFOUND 曾导致 exit 1）");
   assert.match(src, /apiRetry\("POST", REPO \+ "\/git\/commits"/, "commit POST 要重试");
   assert.match(src, /apiRetry\("PATCH", REPO \+ "\/git\/refs\/heads\/main"/, "ref PATCH 要重试");

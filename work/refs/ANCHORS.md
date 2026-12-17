@@ -151,3 +151,9 @@
 - 关联锚点：A-010
 - 文件：lib/index.js systemPrompt 段；test/omnihands.test.mjs section dispose 守卫
 - 反证条件：若删除后段落仍不生效，则还有别的原因（如 admission/retirement）。
+### A-026 重试次数是发版可靠性的直接参数（1.18.22）
+- 触发词：ENOTFOUND / status 0 / apiRetry / 读 main 失败 / 重试次数
+- 事实：1.18.21 发版 release 读 main 连续 3 次 status 0 后 exit（重跑成功）。1.18.22 把 release/sync 的 attempts 提到 5、退避改指数（封顶 8s）。
+- 关联锚点：A-005
+- 文件：scripts/release.mjs apiRetry；scripts/sync.mjs apiGet/apiRetry
+- 反证条件：若 5 次指数退避后仍频繁 exit，则是网络层问题而非重试次数。

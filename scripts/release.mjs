@@ -53,13 +53,14 @@ function api(method, p, body, timeout = 60000) {
 // 写请求的幂等性：建 tag 重复会 422（已存在），建 release 重复会 422 already_exists —— 都由下面分别处理。
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const transient = (status) => status === 0 || status >= 500;
-async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 3) {
+async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 5) {
   let r = null;
   for (let i = 0; i < attempts; i++) {
     r = await api(method, p, body);
     if (okStatuses.includes(r.status)) return r;
     if (!transient(r.status)) return r;
-    await sleep(1000 * (i + 1));
+    // 1.18.22：attempts 3 → 5、退避改指数（1/2/4/8s 封顶）—— 1.18.21 发版实测连续 3 次 status 0（ENOTFOUND）后 exit。
+    if (i < attempts - 1) await sleep(Math.min(8000, 1000 * 2 ** i));
   }
   return r;
 }

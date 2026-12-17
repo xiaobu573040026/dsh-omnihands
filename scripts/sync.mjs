@@ -68,26 +68,26 @@ for (const rel of files) local.set(rel, await fs.readFile(path.join(ROOT, rel)))
 
 // 1.18.3：读类请求加有限重试 —— 临时 5xx/超时不该让整次同步失败（要手工重跑）。
 const transient = (status) => status === 0 || status >= 500;
-async function apiGet(p, attempts = 3) {
+async function apiGet(p, attempts = 5) {
   let r = null;
   for (let i = 0; i < attempts; i++) {
     r = await api("GET", p);
     if (r.status === 200) return r;
     if (!transient(r.status)) return r;
-    await sleep(800 * (i + 1));
+    if (i < attempts - 1) await sleep(Math.min(8000, 800 * 2 ** i));
   }
   return r;
 }
 // 1.18.5：写请求（建树 / commit / 更新 ref）也加有限重试 —— 它们都是幂等的
 // （同内容建树/建 commit 得到同一个 sha；ref 是 force:true 设置），
 // 但此前没有重试：一次 ENOTFOUND 就 throw → exit 1（1.18.4 发版实测）。
-async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 3) {
+async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 5) {
   let r = null;
   for (let i = 0; i < attempts; i++) {
     r = await api(method, p, body);
     if (okStatuses.includes(r.status)) return r;
     if (!transient(r.status)) return r;
-    await sleep(1000 * (i + 1));
+    if (i < attempts - 1) await sleep(Math.min(8000, 1000 * 2 ** i));
   }
   return r;
 }

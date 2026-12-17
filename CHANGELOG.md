@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.22] — 2026-12-17
+
+### 一句话
+`release.mjs` / `sync.mjs` 的瞬时失败重试从 3 次提到 **5 次**，退避从线性（1/2/3s）改成**指数**（1/2/4/8s 封顶）—— 1.18.21 发版实测连续 3 次 `status 0`（ENOTFOUND）后 exit 1，重跑才成功。200/200。
+
+### 缺口
+
+- 1.18.21 发版时 `release.mjs` 读 main 连续 3 次 `status 0`（网络抖动 ENOTFOUND）→ 打印「读 main 失败: 0」exit 1；重跑一次成功；
+- 同一次发版的附件上传也 ENOTFOUND 一次后重试成功 —— 说明重试机制有效，但 3 次 × 线性退避（总等 6s）在 DNS 抖动时不够。
+
+### 修复
+
+- `release.mjs` `apiRetry`：attempts 3 → 5，退避 `1000 * (i + 1)` → `Math.min(8000, 1000 * 2 ** i)`（1/2/4/8s）；
+- `sync.mjs` `apiGet`：attempts 3 → 5，退避 `800 * (i + 1)` → `Math.min(8000, 800 * 2 ** i)`；
+- `sync.mjs` `apiRetry`：attempts 3 → 5，退避同 release；
+- 守卫测试补断言（`attempts = 5` + 指数退避表达式）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 200/200（断言数不变，守卫加在原测试里）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.93 / 函数 83.67 / 分支 68.35 |
+| 证伪：release 的 attempts 改回 3 | 守卫 FAIL（115/116）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.21`；本地 `.tmp-release.bak-1.18.21` / `.tmp-sync.bak-1.18.21` 可还原。
+
+---
+
 ## [1.18.21] — 2026-12-17
 
 ### 一句话
