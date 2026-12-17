@@ -1947,3 +1947,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：191/191、legacy 155/155；覆盖率 行 86.24 / 函数 82.95 / 分支 67.57（bridge.js 77.56→85.37）；证伪（setUi 改 if(false)）→ 测试 FAIL（106/107）。
 
 **教训**：面板的每个按钮背后都是一个 op —— 没测到的 op 等于没验证过的按钮。
+
+
+---
+
+## 九十七、控制面板四条路由补测：export.md / history / history/clear / taint/reset（1.18.15）
+
+**缺口**：bridge.js 的 /export.md、/history、/history/clear、/taint/reset 四个 handler 零覆盖 —— 能力快照导出、调用历史、taint 清除都是面板核心操作。
+
+**修复**：一条测试走真实路由 —— export.md 200 + text/markdown + 内容长度；history 读回刚记的条目；history/clear 后为空；taint/reset?session= 清掉指定会话。
+
+**验证**：192/192、legacy 155/155；覆盖率 行 86.41 / 函数 83.24 / 分支 67.85（bridge.js 85.37→89.51）；证伪（export.md 置空）→ 测试 FAIL（107/108）。
+
+**教训**：路由 handler 也要测 —— 面板每个接口都有一条真实路径，没测的接口坏在用户手里。

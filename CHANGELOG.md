@@ -14,6 +14,38 @@
 
 ---
 
+## [1.18.15] — 2026-12-17
+
+### 一句话
+补控制面板四条路由的测试：`/export.md`（markdown 快照）、`/history`（读）、`/history/clear`、`/taint/reset`。`lib/bridge.js` 行覆盖 85.37 → **89.51**。192/192。
+
+### 缺口
+
+- `lib/bridge.js:346-393` 的 `/export.md`、`/history`、`/history/clear`、`/taint/reset` 四个 handler 零覆盖；
+- `/export.md` 是「能力快照交给别人审」的导出入口 —— 渲染坏了、content-type 错了都没人发现；
+- `/taint/reset` 是人工确认「处理过外泄链路」的唯一入口。
+
+### 修复
+
+- 新增 1 条测试：走真实路由 —— `/export.md` 200 + `text/markdown` + 内容 > 100 字符且含插件/工作区信息；`/history` 返回刚记录的条目；`/history/clear` 后 history 为空；`/taint/reset?session=` 清掉指定会话的 taint（前置 `noteExecution` 点亮）；finally 清 history 与 taint；
+- 覆盖率：`lib/bridge.js` 行 85.37 → 89.51。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 192/192（191 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.41 / 函数 83.24 / 分支 67.85（行↑0.17、函数↑0.29）|
+| 证伪：`/export.md` 输出置空 | 该测试 FAIL（107/108）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.14`；本地 `.tmp-omnihands-test.bak-1.18.14` 可还原。
+
+---
+
 ## [1.18.14] — 2026-12-17
 
 ### 一句话

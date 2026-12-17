@@ -109,3 +109,9 @@
 - 关联锚点：A-013
 - 文件：test/omnihands.test.mjs applyOps 测试；lib/bridge.js:188-237
 - 反证条件：若禁用 setUi 分支测试仍过，则测试无效。
+### A-019 路由 handler 也要测（1.18.15）
+- 触发词：export.md / history / history/clear / taint/reset / 路由 handler
+- 事实：bridge.js 四条路由 handler 此前零覆盖。1.18.15 一条测试走真实路由（export.md 200+text/markdown、history 读、clear、taint reset session）。bridge.js 行 85.37→89.51。
+- 关联锚点：A-018
+- 文件：test/omnihands.test.mjs 控制面板路由测试；lib/bridge.js:346-393
+- 反证条件：若 export.md 置空测试仍过，则测试无效。

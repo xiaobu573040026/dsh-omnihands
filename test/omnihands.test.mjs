@@ -526,6 +526,61 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 控制面板路由：/export.md /history /history/clear /taint/reset（1.18.15：此前零覆盖） ----------
+
+test("控制面板路由：export.md 渲染 / history 读清 / taint reset", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  const state = await import("../lib/state.js");
+  const history = await import("../lib/history.js");
+  const guard = await import("../lib/guard.js");
+  const routes = makeRoutes({
+    bridge: { tools: [], status: () => ({ state: "idle" }), restart: async () => ({ state: "idle" }), refreshTools: async () => [] },
+    registry: { has: () => false, size: 0 },
+    readState: state.readState, patchState: state.patchState,
+    syncAll: () => {}, syncOpsTools: () => {}, syncVscodeTools: () => {},
+    toolMeta: cat.OPS_TOOL_META, opsGroups: cat.OPS_GROUPS, vscodeGroups: cat.VSCODE_GROUPS, opsTools: TOOLS,
+    statePath: state.STATE_PATH, stateDir: state.STATE_DIR, pluginName: "omnihands", getWorkspace: () => ROOT,
+  });
+  const call = async (suffix, { method = "GET", url = "", body } = {}) => {
+    const route = routes.find((r) => r.path.endsWith(suffix));
+    assert.ok(route, "缺路由 " + suffix);
+    let status = null; let headers = null; let out = null;
+    const res = { writeHead: (s, h) => { status = s; headers = h || null; }, end: (s) => { out = s === undefined ? null : s; } };
+    const req = { headers: { host: "127.0.0.1:1", "content-type": "application/json" }, method, url, async *[Symbol.asyncIterator]() { if (body !== undefined) yield Buffer.from(JSON.stringify(body)); } };
+    await route.handler(req, res);
+    return { status, headers, out };
+  };
+  try {
+    // /export.md：markdown 快照
+    const exp = await call("/export.md");
+    assert.equal(exp.status, 200, "export.md 应 200");
+    assert.match(String(exp.headers && exp.headers["content-type"]), /text\/markdown/, "应是 markdown");
+    assert.ok(String(exp.out).length > 100, "markdown 应有内容");
+    assert.match(String(exp.out), /OmniHands|工作区/, "快照应含插件/工作区信息");
+    // /history：先记一条再读
+    history.clear();
+    history.record({ tool: "ultra_stat", args: { path: "a.txt" }, ok: true, ms: 1 });
+    const h = await call("/history", { url: "/api/omnihands/history?limit=5" });
+    assert.equal(h.status, 200);
+    const hj = JSON.parse(h.out);
+    assert.ok(hj.value.items.length >= 1, "history 应返回刚记的那条");
+    // /history/clear
+    const hc = await call("/history/clear", { method: "POST", body: {} });
+    assert.equal(hc.status, 200);
+    assert.equal(history.recent(1).length, 0, "clear 后 history 应空");
+    // /taint/reset
+    guard.noteExecution("ultra_http", {}, "s-test-1");
+    assert.equal(guard.taintOf("s-test-1").active, true, "前置：taint 应被点亮");
+    const tr = await call("/taint/reset", { method: "POST", url: "/api/omnihands/taint/reset?session=s-test-1", body: {} });
+    assert.equal(tr.status, 200);
+    assert.equal(guard.taintOf("s-test-1").active, false, "taint/reset 应清掉该会话");
+  } finally {
+    history.clear();
+    guard.resetTaint();
+  }
+});
 // ---------- applyOps 的其它 op 类型（1.18.14：preset/setVscode/setUi/setWorkspace/setSpawnMode 零覆盖） ----------
 
 test("applyOps：preset / setVscode / setUi / setWorkspace / setSpawnMode 各 op 生效", async () => {
