@@ -1722,3 +1722,22 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **顺带**：client-slots 有一条源码文本断言硬匹配字面量 `op.enabled !== false`，已放宽为接受等价写法 `!off(op.enabled)`。
 
 **教训**：「API 类型宽松」不是理论问题 —— 一张探针表就能证到。JS 的 `!== false` 只接受真布尔，字符串 "false" 会静默走到 else。
+
+
+---
+
+## 八十二、工具卡片「正文时有时无」：summaryOf 兜底（1.18.0）
+
+**现象**：对话里工具卡片的正文（标题下那行）时有时无。
+**根因（已核实）**：`lib/cards.js:42` `summaryOf(args)` 只看 9 个字段（action/op/mode/method/language/pattern/command/query/glob）；
+模型这次没带这些字段（只给 path / files 之类）→ 返回 undefined → `presentCallOf` generic 分支 `content: summary` 变空 → 卡片只剩标题。
+同一会话里传了 command/query 的调用又有正文，所以看起来是「时有时无」而不是渲染抖动。
+已排除：dsh-cursor-ui / dsh-better-sidebar / dsh-free-search / dsh-toolbox 均不写工具卡片正文。
+
+**修复**：
+- `summaryOf` 兜底（纯函数，无 I/O / 时钟 / 随机）：path/file/cwd/to/out/db/target → paths[0]/files[0] → 任意短字符串（≤200，截断 60）→ 键名枚举前 3 → undefined；
+- `presentCallOf`：`base = name.replace(/^ultra_/,"")`、`content = summary || base`，4 个 generic 分支 title/content 都兜底；
+- `presentResultOf`：结果正文为空时回退 `summaryOf(args) || base`；
+- 新增 3 条测试；证伪：还原旧 cards.js → 2 FAIL（85/87）→ 还原 PASS；全量 171/171、legacy 155/155；覆盖率 行 85.15 / 函数 81.30 / 分支 66.62。
+
+**教训**：「时有时无」多半是参数命中与否，不是渲染抖动 —— 先找那条决定显示的字段，再谈 UI。

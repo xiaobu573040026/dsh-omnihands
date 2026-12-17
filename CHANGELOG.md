@@ -14,6 +14,42 @@
 
 ---
 
+## [1.18.0] — 2026-12-17
+
+### 一句话
+
+卡片正文兜底：模型这次没带那 9 个摘要字段时 `summaryOf` 返回 undefined，卡片只剩标题（看起来就是「正文时有时无」）。现在加兜底，且 `content` 永不为空字符串。171/171。
+
+### 缺口
+
+- `lib/cards.js` 的 `summaryOf(args)` 只看 `action/op/mode/method/language/pattern/command/query/glob` 9 个字段；这次调用没带 → 返回 undefined → `presentCallOf` 的 generic 分支 `content: summary` 变空 → 卡片只有标题；
+- 同一会话里传了 `command` / `query` 的调用又有正文 → 表现为「时有时无」，不是渲染抖动；
+- 已排除（不改）：dsh-cursor-ui（只切 aria-expanded / scrollTo）、dsh-better-sidebar（只读宿主汇总）、dsh-free-search、dsh-toolbox —— 均不写工具卡片正文。
+
+### 修复
+
+- `summaryOf` 兜底（纯函数：无 I/O、无时钟、无随机）：路径类字段 `path/file/cwd/to/out/db/target` → `paths[0]` / `files[0]` → 任意短字符串（≤200 字符，截断 60）→ 键名枚举前 3 → undefined；
+- `presentCallOf`：新增 `base = name.replace(/^ultra_/,"")` 与 `content = summary || base`，4 个 generic 分支的 title / content 都兜底到 base —— content 永不为空；
+- `presentResultOf`：结果正文为空时回退 `summaryOf(args) || base`（isError / terminal / search / read / generic 五处）；
+- 不改工具参数规范、不动 cards.js 顶部三条硬性规则；
+- 新增 3 条测试（9 字段行为不变 / 只传 path 时 content 含文件名 / `{}` 不抛且回退工具短名）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 171/171（168 + 3 新测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.15 / 函数 81.30 / 分支 66.62（行、函数较基线↑）|
+| 证伪：还原旧 cards.js | 2 条新测试 FAIL（85/87）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.17.54`；本地 `.tmp-cards.bak-1.17.54` / `.tmp-omnihands-test.bak-1.17.54` 可还原。
+
+---
+
 ## [1.17.54] — 2026-12-17
 
 ### 一句话

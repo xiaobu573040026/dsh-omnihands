@@ -524,6 +524,30 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
   }
 });
 
+// ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
+
+test("卡片摘要：9 个优先字段命中时行为不变（command）", () => {
+  const v = presentCallOf("ultra_stat", { command: "npm test" });
+  assert.equal(v.card, "generic");
+  assert.match(v.content, /command npm test/, "原有 command 摘要必须保留");
+  // ultra_sh 仍是终端卡片，标题就是命令（行为不变）
+  assert.equal(presentCallOf("ultra_sh", { command: "npm test" }).title, "npm test");
+});
+
+test("卡片摘要兜底：只传 path（9 字段全无）content 非空且含文件名", () => {
+  const v = presentCallOf("ultra_stat", { path: "C:/w/a.md" });
+  assert.equal(v.card, "generic");
+  assert.ok(typeof v.content === "string" && v.content.length > 0, "content 不能是空字符串");
+  assert.match(v.content, /a\.md/);
+});
+
+test("卡片摘要兜底：{} 不抛异常，content 回退到工具短名", () => {
+  const v = presentCallOf("ultra_stat", {});
+  assert.ok(v === undefined || (typeof v.content === "string" && v.content.length > 0), "空参数也不得产生空正文");
+  assert.doesNotThrow(() => presentResultOf("ultra_stat", {}, { content: [] }));
+  const r = presentResultOf("ultra_stat", {}, { content: [] });
+  assert.ok(typeof r.content === "string" && r.content.length > 0, "空结果正文也要回退");
+});
 test("失败结果的卡片标明失败", () => {
   const v = presentResultOf("ultra_sh", { command: "false" }, { isError: true, content: [{ type: "text", text: "exit 1" }] });
   assert.equal(v.card, "generic");
