@@ -14,6 +14,41 @@
 
 ---
 
+## [1.18.8] — 2026-12-17
+
+### 一句话
+发版门禁本身加测试：`DEFAULT_GATE_SCRIPTS` 的 5 关不能被悄悄删项、`runGate` 成功/失败路径、CLI 入口 exit 2。`scripts/preflight.mjs` 行覆盖 **100%**。185/185。
+
+### 缺口
+
+- `scripts/preflight.mjs`（发版门禁）没有任何测试 —— 它是「看到了失败却不拦」事故（1.9.0）之后建的结构，但结构本身没人守：清单删一项、runGate 返回错值都不会被发现；
+- 覆盖率统计此前不含 `scripts/`。
+
+### 修复
+
+- 新增 4 条测试：
+  - `DEFAULT_GATE_SCRIPTS` 含 test / test:legacy / check / test:coverage / selfcheck 且长度 = 5；
+  - `runGate` 失败路径：未知脚本 → `ok:false`、`failed` 为脚本名、打「门禁失败」日志；
+  - `runGate` 成功路径：轻量 `check` 关 → `ok:true`、打「门禁通过」；
+  - CLI 入口：`node scripts/preflight.mjs __nope__` → exit 2；
+- 副作用（已核实）：`scripts/preflight.mjs` 被测试 import 后进入覆盖率统计（100% 行 / 71.43 函数）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 185/185（181 + 4）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.75 / 函数 81.65 / 分支 67.33（行↑0.11；函数 -0.11 是口径变化：新纳入 scripts/preflight.mjs 71.43%）|
+| 证伪：从清单删 selfcheck | 门禁清单测试 FAIL（98/99）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.7`；本地 `.tmp-omnihands-test.bak-1.18.7` 可还原。
+
+---
+
 ## [1.18.7] — 2026-12-17
 
 ### 一句话

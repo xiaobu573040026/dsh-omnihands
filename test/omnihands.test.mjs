@@ -526,6 +526,38 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 发版门禁（1.18.8：清单不能被悄悄删项 + 失败路径有返回） ----------
+
+test("preflight：门禁清单含 5 关（删项会被发现）", async () => {
+  const { DEFAULT_GATE_SCRIPTS } = await import("../scripts/preflight.mjs");
+  for (const s of ["test", "test:legacy", "check", "test:coverage", "selfcheck"]) {
+    assert.ok(DEFAULT_GATE_SCRIPTS.includes(s), "门禁清单缺 " + s);
+  }
+  assert.equal(DEFAULT_GATE_SCRIPTS.length, 5, "5 关（多/少都要显式改文档）");
+});
+
+test("preflight CLI：直接运行 + 未知脚本 → exit 2", () => {
+  let status = 0;
+  try {
+    execFileSync(process.execPath, ["scripts/preflight.mjs", "__nope__"], { cwd: ROOT, stdio: "ignore", timeout: 60000 });
+  } catch (e) { status = e.status; }
+  assert.equal(status, 2, "未知门禁脚本应以 exit 2 退出");
+});
+test("preflight.runGate：成功路径（轻量 check 关）→ ok:true 且打「门禁通过」", async () => {
+  const { runGate } = await import("../scripts/preflight.mjs");
+  const logs = [];
+  const r = runGate({ scripts: ["check"], log: (s) => logs.push(String(s)) });
+  assert.equal(r.ok, true, "check 关应通过");
+  assert.ok(logs.some((l) => /门禁通过：check/.test(l)), "成功要打「门禁通过」");
+});
+test("preflight.runGate：未知脚本 → ok:false + failed 且打日志", async () => {
+  const { runGate } = await import("../scripts/preflight.mjs");
+  const logs = [];
+  const r = runGate({ scripts: ["__nope_script__"], log: (s) => logs.push(String(s)) });
+  assert.equal(r.ok, false, "不存在的 npm script 应判失败");
+  assert.equal(r.failed, "__nope_script__");
+  assert.ok(logs.some((l) => /门禁失败/.test(l)), "失败要打日志");
+});
 // ---------- 观测钩子 / 取消 / vscode 限流（1.18.7：此前零覆盖） ----------
 
 test("post-execute 观测钩子：核心工具被记录、ultra_ 不重复记录、原样返回上游 decision", async () => {

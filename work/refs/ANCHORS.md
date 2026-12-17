@@ -61,3 +61,9 @@
 - 关联锚点：A-006
 - 文件：test/omnihands.test.mjs 3 条新测试；lib/index.js:388-407
 - 反证条件：若把条件改 if(false) 测试仍过，则测试无效。
+### A-011 门禁本身也要有守卫；import scripts 会改变覆盖率口径（1.18.8）
+- 触发词：preflight / 门禁清单 / DEFAULT_GATE_SCRIPTS / 覆盖率口径 / scripts 纳入统计
+- 事实：preflight.mjs 此前零测试。1.18.8 加 4 条测试（清单 5 关 + 长度；runGate 失败/成功路径；CLI exit 2）。副作用：测试 import scripts/preflight.mjs 后该文件进入覆盖率统计（行 100% / 函数 71.43%），整体函数覆盖 81.76→81.65 是口径变化。
+- 关联锚点：A-010
+- 文件：scripts/preflight.mjs；test/omnihands.test.mjs 4 条门禁测试
+- 反证条件：若删 selfcheck 后门禁清单测试仍过，则守卫无效。
