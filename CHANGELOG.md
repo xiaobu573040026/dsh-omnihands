@@ -14,6 +14,45 @@
 
 ---
 
+## [1.18.31] — 2026-12-18
+
+### 一句话
+审计写入失败此前被静默吞掉：`withAudit` 丢掉 `audit.record()` 的返回值，磁盘满/权限/路径非法时写操作照常成功、审计线却断了。现在失败会附 `auditError` 到结果里；`audit.js` 行覆盖到 **100%**。212/212。
+
+### 缺口
+
+`lib/ops/tools/govern.js` 的 `withAudit` 调用 `audit.record(...)` 后**丢弃返回值**。`record()` 的失败分支（`lib/ops/core/audit.js` 44-45）返回 `{ ok: false, reason }` 而不是抛错 —— 于是：
+- 写工具照常返回 ok:true；
+- 审计记录没落盘，谁在什么时候改了什么 这条线断了，**没有任何信号**。
+
+`audit.js` 44-45 也因此零覆盖（兜底路径从没被测过）。
+
+### 修复
+
+- `withAudit` 接收 `audit.record()` 返回值；`ok === false` 且结果为对象时附 `auditError: reason`（不改结果的 `ok`，正常路径不附字段）；
+- 新增 2 条测试：`cwd` 指向文件让 mkdir 失败 → `record()` 返回 ok:false（覆盖 audit.js 44-45）；`withAudit` 同场景 → 结果带 auditError；同时断言正常路径不带。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **212/212**（210 + 2）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 **87.37**（87.34→）/ 函数 84.25 / 分支 **69.62**；`audit.js` 100%、`govern.js` 100% |
+| 证伪 ① 去掉 auditError 附加 | FAIL 1 → 还原 PASS |
+| 证伪 ② audit.js catch 改 throw | FAIL 1 → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 已评估不改
+
+`govern.js` 分支覆盖 69.57 → 66.67：新增 `if` 是多条件短路（v8 把每个 && 都算分支），非退化；正常路径断言已覆盖 false 侧。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.30`；本地 `.tmp-govern.bak-1.18.30`、`.tmp-omnihands-test.bak-1.18.30`。
+
+---
+
 ## [1.18.30] — 2026-12-18
 
 ### 一句话

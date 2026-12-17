@@ -206,3 +206,10 @@
 - 关联锚点：A-030, A-032
 - 文件：test/omnihands.test.mjs（末尾三条）；lib/index.js 39/59-60/199-202/305-306
 - 反证条件：若 throwing getter 在 Node 下不抛（被引擎吞），则覆盖不到 —— 实测 3 条证伪各 FAIL 1，确认有效。
+### A-035 返回 {ok:false} 而不抛错的兜底 API，调用方必须检查返回值（1.18.31）
+- 触发词：审计写失败 / record 返回值被丢弃 / 静默失败 / withAudit / 兜底 API
+- 事实：`audit.record()` 在磁盘写失败时返回 `{ok:false, reason}` 而不抛错；`withAudit` 此前丢弃返回值 → 写操作照常返回 ok:true，审计线断了无信号。修复：`withAudit` 检查返回值，失败时在 result 上附 `auditError`（不改 result.ok）。
+- 适用面：所有「返回 {ok:false} 而不是 throw」的兜底 API（audit.record、lock acquire、safeTool 等）。不检查返回值 = 把失败静默掉。
+- 关联锚点：A-030（兜底 catch 覆盖度 = 安全网可靠性）
+- 文件：lib/ops/tools/govern.js:33-60；lib/ops/core/audit.js:44-45；test/omnihands.test.mjs 末尾 2 条
+- 反证条件：若 withAudit 的调用方（工具 execute）在上层已检查 auditError 则修复无意义 —— 实测没有，auditError 是唯一入口。

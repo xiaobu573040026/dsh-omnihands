@@ -2183,3 +2183,18 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **剩余**：`index.js` 只剩 115-119（`new VscodeBridge(...)`）—— 真构造会 connect 起子进程挂住测试，A-032 已记，**已评估不改**。
 
 **教训**：throwing getter 是覆盖「兜底 catch」的通用钩子 —— 不必等真实路径报错，注入一个读就抛的属性即可；`process.platform` 也能用 defineProperty 临时替换来覆盖平台分支。
+
+
+---
+
+## 一百一十三、审计写入失败被静默吞掉（1.18.31）
+
+**缺口**：`lib/ops/tools/govern.js` 的 `withAudit` 调用 `audit.record()` 后丢弃返回值。`record()` 失败时返回 `{ ok:false, reason }` 不抛错 → 写工具照常 ok:true，审计线断了却无信号。`audit.js` 44-45（这个失败分支）零覆盖。
+
+**修**：`withAudit` 检查 `record()` 返回值；`ok === false` 且 result 是对象时附 `auditError: reason`（不改 result.ok，正常路径不附字段）。
+
+**测试**：cwd 指向文件 → mkdir 失败 → `record()` 返回 ok:false（audit.js 44-45）；`withAudit` 同场景 → auditError 存在；正常路径 → 无 auditError。
+
+**验证**：212/212；legacy 155；行 87.37 / 函数 84.25 / 分支 69.62；audit.js 100%、govern.js 100%；两处证伪（去掉 auditError 附加 / audit catch 改 throw）各 FAIL 1 → 还原 PASS。
+
+**教训**：凡是「返回 {ok:false} 而不抛错」的兜底 API，调用方必须检查返回值 —— 不检查就等于把失败静默掉。这与 A-030（兜底 catch 覆盖度 = 安全网可靠性）是同一条线的两个面。

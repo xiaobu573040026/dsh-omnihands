@@ -2080,3 +2080,36 @@ test("index.js：非 win32 时 ultra_sh 的 description 提示 sh/bash 语法（
   assert.ok(sh.description.includes("sh/bash"), "非 win32 应提示 sh/bash 语法，实际尾部：" + sh.description.slice(-160));
   assert.ok(!sh.description.includes("PowerShell"), "非 win32 不应再提示 PowerShell");
 });
+
+// ---------- audit 写入失败：不静默（1.18.31） ----------
+test("audit.js：审计写不进去时 record 返回 ok:false（44-45）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-audit-fail-"));
+  try {
+    const blocker = path.join(dir, "not-a-dir.txt");
+    fs.writeFileSync(blocker, "x");
+    const r = auditCore.record({ cwd: blocker, tool: "ultra_write", action: "write" });
+    assert.equal(r.ok, false, "cwd 指向文件时 mkdir 必失败 → 应返回 ok:false，实际：" + JSON.stringify(r));
+    assert.equal(typeof r.reason, "string");
+    assert.ok(r.reason.length > 0, "应带上失败原因");
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
+
+test("withAudit：审计写入失败时在结果里附 auditError（不静默丢审计）", async () => {
+  const { withAudit } = await import("../lib/ops/tools/govern.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-audit-fail2-"));
+  try {
+    const blocker = path.join(dir, "not-a-dir.txt");
+    fs.writeFileSync(blocker, "x");
+    const wrapped = withAudit("ultra_db", async () => ({ ok: true, v: 1 }));
+    const out = await wrapped({ cwd: blocker, db: "a.db" });
+    assert.equal(out.ok, true, "业务结果不应被审计失败改写");
+    assert.ok(typeof out.auditError === "string" && out.auditError.length > 0, "审计失败必须可见：auditError 应存在");
+    // 正常路径：审计写成功时不附 auditError（否则每次调用都多一个字段）
+    const clean = await withAudit("ultra_db", async () => ({ ok: true }))({ cwd: dir, db: "a.db" });
+    assert.equal(clean.auditError, undefined, "审计写入成功时不应出现 auditError");
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
