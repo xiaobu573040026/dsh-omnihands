@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.18.28-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.18.29-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.3** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **207/207**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.3** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **207/207**；`npm run check` 86 个文件；`npm run check:layout` 通过；`npm run bench:all` 7 项全 PASS |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **200/200**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
@@ -165,7 +165,7 @@ flowchart LR
 | 2000 文件扫描 | 435→313 ms（历史记录，口径不可复现）| **17.7 ms / 17.0 ms**（`bench` 实测 sync/async）| 见说明 |
 | **单次工具调用固定开销** | 约 57 µs（历史记录）| **7.41 µs**（`bench` 实测 `safeTool 固定开销（stub）`）| **约 7.7×** |
 
-复查：`npm run bench`（热路径，DSH_HOME 自动隔离；含 `safeTool 固定开销（stub）` 与 `2000 文件扫描` 行，直接印证上表实测值）、`npm run bench:ui`（面板首屏数据路径）、`npm run bench:register`（装载与注册，修基准后实测 96 工具 1.0 ms；修前只测到 37 个 —— 见 RESEARCH 第 66 节）。
+复查：`npm run bench`（热路径，DSH_HOME 自动隔离；含 `safeTool 固定开销（stub）` 与 `2000 文件扫描` 行，直接印证上表实测值）、`npm run bench:ui`（面板首屏数据路径）、`npm run bench:register`（装载与注册，修基准后实测 96 工具 1.0 ms；修前只测到 37 个 —— 见 RESEARCH 第 66 节）、`npm run bench:concurrency`（并发：只读工具并行正确性 + 加速比）。
 
 ### 并发：只读工具 opt-in 并行
 
@@ -181,6 +181,8 @@ DSH 的工具调度是**独占屏障 + 滚动池并行**：只有 `isConcurrency
 | VS Code 写/执行类（rename/applyEdit/executeCommand/debug_*…） | 29 | 独占 |
 
 按官方契约，opt-in 执行**不得修改父级拥有的状态** —— 所以并行路径不写 `state.lastBase`。
+
+**并行的真实收益要诚实说**：`bench:concurrency` 实测 6 个只读工具串行 111 ms / 并行 106–122 ms，**加速比约 0.9–1.0×**。原因是这些工具的耗时集中在同步 IO 与 CPU（目录遍历、正则扫描），Node 单线程下同步段无法并行。并发标记的价值在于**正确性隔离**（并行结果与串行逐项一致，已实测）与跨工具的等待让出，而不在这一类工具上凭空变快。
 
 > 扫描已改为异步（1.3.0）：按 8ms 时间预算让出事件循环，2 万文件时最长停顿从「全程阻塞」降到 7ms 量级。代价是吞吐 1.45×（相对同步）。
 

@@ -14,6 +14,38 @@
 
 ---
 
+## [1.18.29] — 2026-12-17
+
+### 一句话
+新增并发基线 `bench:concurrency`：实测 18 个只读工具**并行结果与串行逐项一致**（证明并发标记没有引入共享状态竞争），同时诚实量出并行加速比约 **0.9–1.0×** —— 这类工具耗时在同步 IO/CPU，单线程并行不了。7 项基线全 PASS。
+
+### 缺口
+
+「并发」维度此前只有一条测试（vscode 工作区切换串行化），**没有任何东西能证明只读工具并行是安全的**，也没有任何数字能量出并行的真实收益。`bench:all` 6 项里没有并发项。
+
+### 修复
+
+- 新增 `scripts/bench-concurrency.mjs`：造 200 文件工作区，串行 vs 并行走 6 个真只读工具（glob/grep/files/stat/hash/codec），断言 ①结果逐项一致 ②并行不劣化超过 15%；
+- 接入 `bench:all` 与 `package.json`（`bench:concurrency`），基线从 6 项变 7 项；
+- README 并发一节补实测数字与「并行收益有限」的诚实说明。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **207/207**（持平）|
+| `npm run test:legacy` | 155/155（持平）|
+| `npm run bench:all` | **7 PASS / 0 SKIP / 0 FAIL**（新增并发项 PASS）|
+| 并发基线 | 串行 111.27 ms / 并行 122.56 ms，加速比 0.91×，结果一致 |
+| 覆盖率 | 行 87.25 / 函数 84.10 / 分支 68.90（无关代码未动）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.28`；本地备份 `.tmp-omnihands-test.bak-1.18.27`（本轮只新增脚本与文档，回退删除 `scripts/bench-concurrency.mjs` 与 `bench:concurrency` 条目即可）。
+
+---
+
 ## [1.18.28] — 2026-12-17
 
 ### 一句话

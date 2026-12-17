@@ -10,6 +10,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const STEPS = [
   { script: "bench", label: "热路径（state / history / pending）" },
   { script: "bench:register", label: "注册表" },
+  { script: "bench:concurrency", label: "并发（只读工具并行正确性 + 加速比）" },
   { script: "bench:ui", label: "面板数据路径（snapshot → parse → 筛选）" },
   { script: "bench:react", label: "真实 React 渲染（jsdom）", optional: true, why: "需要 work/tmp/react-bench 的 node_modules（react/react-dom/jsdom）" },
   { script: "bench:paint", label: "无头 Edge dump-dom", optional: true, why: "需要 Edge/Chrome + .preview.html" },

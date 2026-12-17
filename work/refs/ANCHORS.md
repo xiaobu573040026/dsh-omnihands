@@ -193,3 +193,10 @@
 - 关联锚点：A-010, A-028
 - 文件：test/omnihands.test.mjs；lib/vscode/mcp.js 72（spawn 不 unref）
 - 反证条件：若注入 mock bridge 后测试仍挂，则挂因不在 connect。
+### A-033 只读工具的并行加速比约 1.0×，并发标记买的是正确性不是吞吐（1.18.29）
+- 触发词：并发加速比 / isConcurrencySafe 收益 / 并行没变快 / bench:concurrency
+- 事实：6 个只读 ops 工具（glob/grep/files/stat/hash/codec）串行 111.27ms vs 并行 106–122ms，加速比 0.91–1.04×；并行结果与串行逐项一致。原因是耗时在同步 IO 与 CPU，Node 单线程下同步段无法并行。
+- 推论：不要把「标了并行」当性能卖点；它的价值是无竞争的正确性隔离 + 等待型调用可以交错。判据应写「不劣化」而不是「必须更快」。
+- 关联锚点：A-030, A-032
+- 文件：scripts/bench-concurrency.mjs；docs/RESEARCH-PERFORMANCE.md 第 111 节
+- 反证条件：若换成等待型工具（ultra_http 并发请求）仍测不出加速，则瓶颈判断错误。
