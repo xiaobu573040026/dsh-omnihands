@@ -2068,3 +2068,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：201/201、legacy 155/155；覆盖率 行 86.95 / 函数 83.67 / 分支 68.45（bridge.js 95.12 → 95.61）；证伪两条（export catch 改 rethrow → FAIL；415 改 if(false) → FAIL）→ 还原 PASS。
 
 **教训**：安全加固的反向分支（被拦者）比放行分支更重要 —— 只测放行等于没测加固。
+
+
+---
+
+## 一百零六、index.js 剩余分支补测：sessionIdOf catch / VSCODE_OUTPUT.render / resolveBase catch（1.18.24）
+
+**缺口**：index.js 行覆盖 96.49 时未覆盖 39 / 50-51 / 59-60 / 91-92 / 115-119 / 199-202 / 305-306 / 410-411。其中 91-92 是 vscode_* 工具的 output.render（模型看到的失败文案），50-51 是 sessionIdOf 的 catch（header getter 抛错）。
+
+**修复**：+1 测试（render 失败/成功/undefined 三态 + session.header getter 抛错 + ctx.get 抛错）。
+
+**验证**：202/202、legacy 155/155；行 86.99 / 函数 83.96 / 分支 68.65（index.js 96.49 → 97.19）；两条证伪 FAIL → 还原 PASS。
+
+**教训**：`vtools.find(x => x.output?.render)` 会先匹配到 OPS 工具的通用 JSON render —— 找特定工具要用 name 精确比对，否则断言测的是别的东西（本轮的假失败）。

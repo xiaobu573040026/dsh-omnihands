@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.24] — 2026-12-17
+
+### 一句话
+补齐 `index.js` 剩余未覆盖分支：**sessionIdOf 的 catch**（session.header 是 getter 抛错时不崩）、**`VSCODE_OUTPUT.render` 的失败态**（「失败：<reason>」/「未知原因」）、**`resolveBase` 抛错**（ctx.get 抛错时仍执行工具）—— `index.js` 行覆盖 96.49 → **97.19**，总行 86.99 / 函数 83.96 / 分支 68.65。202/202。
+
+### 缺口
+
+`index.js` 行 96.49 时未覆盖：`39`（非 win32 的 sh/bash 提示）、`50-51`（sessionIdOf catch）、`59-60`（sessionKeyOf catch）、`91-92`（VSCODE_OUTPUT.render 两个 return）、`115-119`（VscodeBridge 构造默认参数）、`199-202`（lastBase resolveBase catch）、`305-306`（vscode 工作区解析 catch）、`410-411`（post-execute 挂载失败 catch）。
+
+### 修复
+
+- 新增 1 条测试：① `vscode_get_diagnostics.output.render` 失败/成功/undefined 三态；② `exec.agent.session.header` getter 抛错时 `execute` 不崩（覆盖 sessionIdOf / sessionKeyOf catch）；③ `ctx.get('cwd')` 抛错时 `execute` 不崩（覆盖 resolveBase 的 catch）；
+- 测试里要按 `x.name === "vscode_get_diagnostics"` 精确找 vscode 工具（`vtools.find` 第一个带 output.render 的是 OPS 工具，它的 render 是 JSON 通用渲染 —— 上一版草稿因此假失败）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **202/202**（201 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.99 / 函数 83.96 / 分支 68.65（`index.js` 96.49 → 97.19）|
+| 证伪 1：render 失败态改 `if(false)` | FAIL → 还原 PASS |
+| 证伪 2：删 sessionIdOf catch | FAIL（测试文件加载失败）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.23`；本地 `.tmp-omnihands-test.bak-1.18.23`。
+
+---
+
 ## [1.18.23] — 2026-12-17
 
 ### 一句话

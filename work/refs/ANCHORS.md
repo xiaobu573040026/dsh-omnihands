@@ -163,3 +163,9 @@
 - 关联锚点：A-015, A-020
 - 文件：test/omnihands.test.mjs 的 bridge.js 剩余分支测试；lib/bridge.js 256-260
 - 反证条件：若 415 断言在去掉 ct 判断后仍通过，则该断言测的是别的东西。
+### A-028 找特定工具要按 name 精确比对（1.18.24）
+- 触发词：vtools.find / output.render / OPS 通用 JSON render / 假失败
+- 事实：`vtools.find(x => x.output?.render)` 会先匹配到 OPS 工具的通用 JSON 渲染（lib/ops/index.js 的 OUTPUT），不是 vscode_* 的「失败：<reason>」渲染 → 断言假失败。按 `x.name === "vscode_get_diagnostics"` 精确找。
+- 关联锚点：A-010
+- 文件：test/omnihands.test.mjs index.js 剩余分支测试；lib/index.js 80-94
+- 反证条件：若按 name 找后 render 仍返回 JSON，则 vscodeTool 的 output 被覆盖了。

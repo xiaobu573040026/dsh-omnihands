@@ -583,6 +583,51 @@ test("bridge.js 剩余分支：guardPost 415 / export 失败 / open-state-dir", 
   r = await doCall(open, { method: "GET", headers: { host: "127.0.0.1:1" } });
   assert.equal(r.status, 405, "GET 应 405");
 });
+
+// ---------- index.js 剩余分支：sessionIdOf 抛错 / VSCODE_OUTPUT.render / resolveBase 抛错（1.18.24） ----------
+
+test("index.js 剩余分支：sessionIdOf 抛错 / VSCODE_OUTPUT.render 两态 / resolveBase 抛错", async () => {
+  const entry = await import("../lib/index.js");
+  const state = await import("../lib/state.js");
+  const fb = {
+    tools: [{ name: "get_diagnostics", title: "获取诊断", description: "d", inputSchema: { type: "object" }, group: "sense", readOnlyHint: true }],
+    status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [],
+  };
+  const vtools = [];
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn({ tools: { register: (t) => { vtools.push(t); return () => {}; } }, get: () => undefined }); },
+    get: () => undefined,
+    on: () => () => {},
+  };
+  state.patchState((d) => { d.vscode = { ...(d.vscode || {}), enabled: true, groups: {}, disabledTools: {} }; return d; });
+  entry.apply(ctx, { bridge: fb });
+  await new Promise((r) => setTimeout(r, 50));
+  // 1) VSCODE_OUTPUT.render：失败态与成功态（index.js 90-92）
+  const vtool = vtools.find((x) => x && x.name === "vscode_get_diagnostics" && x.output && typeof x.output.render === "function");
+  assert.ok(vtool, "应注册到带 output.render 的 vscode 工具");
+  assert.equal(vtool.output.render({}, { ok: false, reason: "boom" })[0].text, "失败：boom", "失败态应为「失败：<reason>」");
+  assert.equal(vtool.output.render({}, { ok: false })[0].text, "失败：未知原因", "无 reason 时回退「未知原因」");
+  assert.equal(vtool.output.render({}, { ok: true, text: "hi" })[0].text, "hi", "成功态应输出 text");
+  assert.equal(vtool.output.render({}, undefined)[0].text, "", "undefined 应输出空串");
+  // 2) sessionIdOf / sessionKeyOf 的 catch：exec.agent.session.header 是 getter 抛错 → 不崩
+  const vt = vtools.find((x) => x && x.name === "vscode_get_diagnostics" && typeof x.execute === "function");
+  assert.ok(vt, "应有可执行的 vscode 工具");
+  const badExec = { agent: { session: { get header() { throw new Error("boom-header"); } } } };
+  await assert.doesNotReject(async () => { await vt.execute({}, badExec); }, "session 取 id 抛错不应让 execute 崩");
+  // 3) resolveBase 抛错：ctx.get 抛错 → 被 catch（index.js 199-202 / 305-306），工具仍执行
+  const vtools2 = [];
+  const ctx2 = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn({ tools: { register: (t) => { vtools2.push(t); return () => {}; } }, get: () => undefined }); },
+    get: (k) => { if (k === "cwd") throw new Error("boom-get"); return undefined; },
+    on: () => () => {},
+  };
+  entry.apply(ctx2, { bridge: fb });
+  await new Promise((r) => setTimeout(r, 50));
+  const vt2 = vtools2.find((x) => typeof x.execute === "function");
+  assert.ok(vt2, "应注册到 vscode 工具");
+  await assert.doesNotReject(async () => { await vt2.execute({}, {}); }, "resolveBase 抛错不应让 execute 崩");
+});
 // ---------- systemPrompt 注入的三处 catch（1.18.21：548-549 / 551-552 / 556-557） ----------
 
 test("systemPrompt 注入：context 抛错 / disposer 抛错 / inject 抛错都不崩", async () => {
