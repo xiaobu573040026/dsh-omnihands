@@ -31,3 +31,9 @@
 - 关联锚点：A-004
 - 文件：scripts/sync.mjs；test/omnihands.test.mjs 守卫
 - 反证条件：若还原旧 sync.mjs 守卫仍过，则重试分支不存在。
+### A-006 核心防护（限流门控）也要有测试（1.18.4）
+- 触发词：限流 / rate-limited / checkRate / limits / 门控零覆盖
+- 事实：`checkRate` 与 `rate-limited` 分支此前零测试覆盖；limits 来自 readState().limits，测试从未设置。1.18.4 补 2 条测试（checkRate 直接 + opsTool 路径，patchState 设 limits.read=1），index.js 行覆盖 89.38→90.80。
+- 关联锚点：A-004
+- 文件：test/omnihands.test.mjs 限流测试；lib/guard.js:100；lib/index.js:183-192
+- 反证条件：若 if (!rate.ok) 改 if (false) 测试仍过，则门控测试无效。

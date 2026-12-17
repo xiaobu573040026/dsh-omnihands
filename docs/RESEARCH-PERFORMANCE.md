@@ -1789,3 +1789,20 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：174/174、legacy 155/155、覆盖率持平（85.46/81.50/66.85）；证伪（还原旧 sync.mjs）→ 守卫 FAIL（89/90）。
 
 **教训**：发版脚本要假定网络会抖 —— 幂等请求（读、blob 上传）都该有有限重试，而不是让人守着终端手工重跑。
+
+
+---
+
+## 八十六、限流门控补测：checkRate / rate-limited 此前零覆盖（1.18.4）
+
+**缺口**：`lib/guard.js` 的 checkRate 与 `lib/index.js` 的 rate-limited 分支在测试里零覆盖；`limits` 从 `readState().limits` 读，但测试从未设置过它 —— 用户可配置的限流阈值从未被验证。
+
+**修复**：新增 2 条测试 —— checkRate 直接验证（limits.read=2：前两次放行、第三次 ok:false + limit + retryAfterMs）；opsTool 执行路径（patchState 设 limits.read=1 → ultra_stat 调用出现 rate-limited，finally 清掉）。
+
+**验证**：176/176、legacy 155/155；覆盖率 行 85.56 / 函数 81.50 / 分支 67.03（index.js 89.38 → 90.80）；
+证伪（if (!rate.ok) 改 if (false)）→ opsTool 限流测试 FAIL（91/92）→ 还原 PASS。
+
+**教训**：核心防护（限流/门控）不是有实现就算完 —— 没有测试的门控，坏了也没人知道。
+
+
+**顺带（同轮实测踩到）**：本轮第一次发版 sync 在 `POST /git/trees` 遇 `ENOTFOUND` → exit 1 —— 上一轮只给 GET 与 blob 上传加了重试，写请求（建树 / commit / 更新 ref）还没有。新增 `apiRetry` 对三个幂等写请求重试 3 次；守卫测试断言三个调用点；证伪旧版 FAIL（91/92）。

@@ -526,13 +526,56 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 限流门控（1.18.4：此前 checkRate / rate-limited 零覆盖） ----------
+
+test("checkRate：超过 limits 返回 rate-limited（含 retryAfterMs）", async () => {
+  const { checkRate } = await import("../lib/guard.js");
+  const risk = riskOf("ultra_stat", { danger: false, kind: "ops" });
+  const a = checkRate("test_rate_x", risk, { read: 2 });
+  const b = checkRate("test_rate_x", risk, { read: 2 });
+  const c = checkRate("test_rate_x", risk, { read: 2 });
+  assert.equal(a.ok, true, "第 1 次应放行");
+  assert.equal(b.ok, true, "第 2 次应放行");
+  assert.equal(c.ok, false, "第 3 次应被限流");
+  assert.equal(c.limit, 2);
+  assert.ok(c.retryAfterMs > 0 && c.retryAfterMs <= 60000, "应给 retryAfterMs");
+});
+
+test("opsTool 限流分支：超过 limits 返回 rate-limited（工具执行路径）", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("ultra_stat");
+  assert.ok(tool, "ultra_stat 应已注册");
+  patchState((d) => { d.limits = { read: 1 }; });
+  try {
+    let limited = null;
+    for (let i = 0; i < 3; i++) {
+      const r = await tool.execute({ paths: ["."] }, {});
+      if (r && r.code === "rate-limited") { limited = r; break; }
+    }
+    assert.ok(limited, "limits.read=1 时应出现 rate-limited");
+    assert.equal(limited.ok, false);
+    assert.match(String(limited.reason), /限流/);
+    assert.ok(limited.retryAfterMs > 0, "rate-limited 应带 retryAfterMs");
+  } finally {
+    patchState((d) => { delete d.limits; });
+  }
+});
 // ---------- 发版脚本可靠性（1.18.3） ----------
 
-test("sync.mjs：读请求与 blob 上传都有瞬时失败重试", () => {
+test("sync.mjs：读/写请求与 blob 上传都有瞬时失败重试", () => {
   const src = fs.readFileSync(path.join(ROOT, "scripts", "sync.mjs"), "utf8");
   assert.match(src, /const transient = \(status\) => status === 0 \|\| status >= 500/, "缺瞬时失败判定");
   assert.match(src, /async function apiGet\(/, "读请求要有重试包装 apiGet");
+  assert.match(src, /async function apiRetry\(/, "写请求要有重试包装 apiRetry");
   assert.match(src, /if \(transient\(r\.status\) && attempt <= 3\)/, "blob 上传的非限速失败也要重试");
+  assert.match(src, /apiRetry\("POST", REPO \+ "\/git\/trees"/, "建树 POST 要重试（ENOTFOUND 曾导致 exit 1）");
+  assert.match(src, /apiRetry\("POST", REPO \+ "\/git\/commits"/, "commit POST 要重试");
+  assert.match(src, /apiRetry\("PATCH", REPO \+ "\/git\/refs\/heads\/main"/, "ref PATCH 要重试");
 });
 // ---------- webServer 路由注册（1.18.2：补覆盖率） ----------
 

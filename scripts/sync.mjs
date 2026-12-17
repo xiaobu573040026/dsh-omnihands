@@ -78,6 +78,19 @@ async function apiGet(p, attempts = 3) {
   }
   return r;
 }
+// 1.18.5：写请求（建树 / commit / 更新 ref）也加有限重试 —— 它们都是幂等的
+// （同内容建树/建 commit 得到同一个 sha；ref 是 force:true 设置），
+// 但此前没有重试：一次 ENOTFOUND 就 throw → exit 1（1.18.4 发版实测）。
+async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 3) {
+  let r = null;
+  for (let i = 0; i < attempts; i++) {
+    r = await api(method, p, body);
+    if (okStatuses.includes(r.status)) return r;
+    if (!transient(r.status)) return r;
+    await sleep(1000 * (i + 1));
+  }
+  return r;
+}
 const head = await apiGet(REPO + "/git/ref/heads/main");
 // 读不到 head 就停：拿不到 parent 会建出「无父提交」，而 GitHub 对无父提交的
 // ref 更新会回 422（Update is not a fast forward）—— 之前就是这样静默失败，
@@ -147,7 +160,7 @@ async function treeFor(paths, prefix = "") {
   for (const [dir, sub] of dirs) {
     entries.push({ path: dir, mode: "040000", type: "tree", sha: await treeFor(sub, prefix ? prefix + "/" + dir : dir) });
   }
-  const r = await api("POST", REPO + "/git/trees", { tree: entries });
+  const r = await apiRetry("POST", REPO + "/git/trees", { tree: entries });
   if (r.status !== 201) throw new Error("建树失败 " + r.status + " " + JSON.stringify(r.body).slice(0, 200) + " @" + prefix);
   return r.body.sha;
 }
@@ -155,10 +168,10 @@ const rootSha = await treeFor([...local.keys()]);
 console.log("根树:", rootSha);
 
 const message = process.env.SYNC_MESSAGE || "chore: 同步工作区";
-const commit = await api("POST", REPO + "/git/commits", { message, tree: rootSha, parents: parent ? [parent] : [] });
+const commit = await apiRetry("POST", REPO + "/git/commits", { message, tree: rootSha, parents: parent ? [parent] : [] });
 console.log("commit:", commit.status, commit.body && commit.body.sha);
 if (commit.status !== 201) { console.log(JSON.stringify(commit.body).slice(0, 300)); process.exit(3); }
-const ref = await api("PATCH", REPO + "/git/refs/heads/main", { sha: commit.body.sha, force: true });
+const ref = await apiRetry("PATCH", REPO + "/git/refs/heads/main", { sha: commit.body.sha, force: true }, [200]);
 console.log("ref:", ref.status, ref.body && ref.body.object && ref.body.object.sha);
 if (ref.status !== 200) {
   console.error("更新 main 失败：", ref.status, JSON.stringify(ref.body).slice(0, 300));

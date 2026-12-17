@@ -14,6 +14,46 @@
 
 ---
 
+## [1.18.4] — 2026-12-17
+
+### 一句话
+补限流门控的测试（`checkRate` 与 `rate-limited` 分支此前零覆盖），并把 `limits` 的生效路径走通。176/176。
+
+### 缺口
+
+- `lib/guard.js` 的 `checkRate` 与 `lib/index.js` 的 `rate-limited` 返回分支（opsTool 185-192、vscodeTool 291-293）在测试里**零覆盖** —— 限流是核心防护之一，逻辑改坏不会被发现；
+- `limits` 从 `readState().limits` 读取，但测试从未设置过它，限流阈值是否能被用户配置从未验证。
+
+### 修复
+
+- 新增 2 条测试：
+  - `checkRate` 直接验证：limits.read=2 时第 1/2 次放行、第 3 次 `ok:false`、`limit` 与 `retryAfterMs`（0 < x ≤ 60000）正确；
+  - 走 `opsTool` 执行路径：`patchState` 设 `limits.read=1` → `ultra_stat` 调用直到出现 `rate-limited`（`ok:false`、reason 含「限流」、带 `retryAfterMs`）；finally 删掉 limits；
+- 覆盖率：`lib/index.js` 行覆盖 89.38 → **90.80**。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 176/176（174 + 2 限流测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.56 / 函数 81.50 / 分支 67.03（行↑0.10、分支↑0.18）|
+| 证伪：临时把 `if (!rate.ok)` 改 `if (false)` | opsTool 限流测试 FAIL（91/92）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 顺带：sync.mjs 写请求重试（本轮发版实测踩到）
+
+- 本轮第一次 sync 在 `POST /git/trees` 遇 `ENOTFOUND`（DNS 瞬时失败）→ `treeFor` 直接 throw → exit 1；上一轮只给 GET 与 blob 上传加了重试，**写请求（建树 / commit / 更新 ref）还没有**；
+- 修复：新增 `apiRetry(method, p, body, okStatuses)`，对三个写请求（都幂等：同内容建树/建 commit 得到同一 sha；ref 是 `force:true` 设置）重试 3 次（1000ms 递增）；
+- 守卫测试同步更新：断言 `apiRetry` 存在 + `tree` / `commits` / `refs/heads/main` 三个调用点都走它；
+- 证伪：还原旧 `sync.mjs` → 守卫 FAIL（91/92）→ 还原 PASS。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.3`；本地 `.tmp-omnihands-test.bak-1.18.3` 可还原。
+
+---
+
 ## [1.18.3] — 2026-12-17
 
 ### 一句话
