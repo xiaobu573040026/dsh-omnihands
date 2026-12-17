@@ -567,6 +567,14 @@ test("opsTool 限流分支：超过 limits 返回 rate-limited（工具执行路
 });
 // ---------- 发版脚本可靠性（1.18.3） ----------
 
+test("release.mjs：tag / release 的读写也有瞬时失败重试", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "release.mjs"), "utf8");
+  assert.match(src, /async function apiRetry\(/, "缺 apiRetry");
+  assert.match(src, /apiRetry\("GET", `\$\{REPO\}\/git\/ref\/tags\//, "查 tag 要重试");
+  assert.match(src, /apiRetry\("POST", `\$\{REPO\}\/git\/refs`/, "建 tag 要重试");
+  assert.match(src, /apiRetry\("POST", `\$\{REPO\}\/releases`/, "建 release 要重试");
+  assert.match(src, /status === 422/, "建 release 撞已存在要回读一次");
+});
 test("sync.mjs：读/写请求与 blob 上传都有瞬时失败重试", () => {
   const src = fs.readFileSync(path.join(ROOT, "scripts", "sync.mjs"), "utf8");
   assert.match(src, /const transient = \(status\) => status === 0 \|\| status >= 500/, "缺瞬时失败判定");

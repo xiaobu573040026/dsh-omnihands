@@ -37,3 +37,15 @@
 - 关联锚点：A-004
 - 文件：test/omnihands.test.mjs 限流测试；lib/guard.js:100；lib/index.js:183-192
 - 反证条件：若 if (!rate.ok) 改 if (false) 测试仍过，则门控测试无效。
+### A-007 sync 写请求也要重试（tree/commit/ref，1.18.4）
+- 触发词：sync / ENOTFOUND / 建树失败 / exit 1 / 写请求重试
+- 事实：1.18.4 发版第一次 sync 在 `POST /git/trees` 遇 ENOTFOUND → treeFor throw → exit 1；1.18.3 只给 GET 与 blob 上传加了重试。新增 apiRetry 对 tree/commits/ref 三个幂等写请求重试 3 次（1000ms 递增）。
+- 关联锚点：A-005
+- 文件：scripts/sync.mjs apiRetry；test/omnihands.test.mjs 守卫
+- 反证条件：若还原旧 sync.mjs 守卫仍过，则写请求重试不存在。
+### A-008 发版链路三段都要同款重试（1.18.5）
+- 触发词：release.mjs / tag 创建 / release 创建 / 422 already_exists / 重试
+- 事实：1.18.3/1.18.4 只给 sync.mjs 加了重试；release.mjs 只有附件上传有重试。1.18.5 给 tag/release 的读写加 apiRetry，建 release 422 时回读一次 GET。
+- 关联锚点：A-007
+- 文件：scripts/release.mjs apiRetry；test/omnihands.test.mjs 守卫
+- 反证条件：若还原旧 release.mjs 守卫仍过，则重试不存在。

@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.5] — 2026-12-17
+
+### 一句话
+`scripts/release.mjs` 的 tag / release 读写也加了瞬时失败重试（此前只有附件上传有重试）。177/177。
+
+### 缺口
+
+- `release.mjs` 里只有附件上传有重试（1.3.0 加过）；读 `main`、建 tag（`POST /git/refs`）、建 release（`POST /releases`）都是一次瞬时失败就 `exit 1`；
+- 写请求的幂等性已确认：建 tag 重复会 422「已存在」（当前分支只打印，不 exit），建 release 重复会 422 `already_exists` —— 需要回读一次。
+
+### 修复
+
+- 新增 `sleep` / `transient(status)` / `apiRetry(method, p, body, okStatuses, attempts=3)`（与 sync.mjs 同款）；
+- `existingTag` / `head` / `made` / `release GET` / `release POST` 全部改走 `apiRetry`；
+- 建 release 返回 422 时回读一次 `GET /releases/tags/<tag>`（上一次可能已成功，只是响应丢了），再判断 201 或 200；
+- 新增 1 条结构守卫测试。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 177/177（176 + 1 守卫）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.56 / 函数 81.50 / 分支 67.08（持平）|
+| 证伪：还原旧 release.mjs | 守卫 FAIL（92/93）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.4`；本地 `.tmp-release.bak-1.18.4` 可还原。
+
+---
+
 ## [1.18.4] — 2026-12-17
 
 ### 一句话

@@ -48,6 +48,22 @@ function api(method, p, body, timeout = 60000) {
   });
 }
 
+// 1.18.5：tag / release 的读写也加有限重试 —— 与 sync.mjs 同款。
+// 此前只有附件上传有重试：读 main / 建 tag / 建 release 一次瞬时失败（5xx / 超时 / ENOTFOUND）就 exit。
+// 写请求的幂等性：建 tag 重复会 422（已存在），建 release 重复会 422 already_exists —— 都由下面分别处理。
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const transient = (status) => status === 0 || status >= 500;
+async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 3) {
+  let r = null;
+  for (let i = 0; i < attempts; i++) {
+    r = await api(method, p, body);
+    if (okStatuses.includes(r.status)) return r;
+    if (!transient(r.status)) return r;
+    await sleep(1000 * (i + 1));
+  }
+  return r;
+}
+
 // 0) 门禁：preflight 5 关（两套测试 + check + coverage + selfcheck）全绿才允许发版。
 // 起因：1.9.0 在 legacy 152/154 的状态下发出去 —— 发版前看到了失败却没有停。
 // 逃生口 --skip-tests（只在明确知道为什么时用）。
@@ -60,23 +76,27 @@ if (!argv.includes("--skip-tests")) {
 }
 
 // 1) tag：已存在就跳过（幂等）
-const existingTag = await api("GET", `${REPO}/git/ref/tags/${tagName}`);
+const existingTag = await apiRetry("GET", `${REPO}/git/ref/tags/${tagName}`, undefined, [200]);
 if (existingTag.status === 200) {
   console.log("tag 已存在:", tagName);
 } else {
-  const head = await api("GET", `${REPO}/git/ref/heads/main`);
+  const head = await apiRetry("GET", `${REPO}/git/ref/heads/main`, undefined, [200]);
   if (head.status !== 200) { console.error("读 main 失败:", head.status); process.exit(1); }
-  const made = await api("POST", `${REPO}/git/refs`, { ref: `refs/tags/${tagName}`, sha: head.body.object.sha });
+  const made = await apiRetry("POST", `${REPO}/git/refs`, { ref: `refs/tags/${tagName}`, sha: head.body.object.sha });
   console.log("tag", tagName, "->", made.status === 201 ? "已创建" : JSON.stringify(made.body).slice(0, 160));
 }
 
 // 2) release：已存在就复用
-let release = await api("GET", `${REPO}/releases/tags/${tagName}`);
+let release = await apiRetry("GET", `${REPO}/releases/tags/${tagName}`, undefined, [200]);
 if (release.status === 200) {
   console.log("release 已存在:", release.body.html_url);
 } else {
-  release = await api("POST", `${REPO}/releases`, { tag_name: tagName, name: title, body: notes, draft: false, prerelease: false });
-  if (release.status !== 201) { console.error("建 release 失败:", release.status, JSON.stringify(release.body).slice(0, 200)); process.exit(1); }
+  release = await apiRetry("POST", `${REPO}/releases`, { tag_name: tagName, name: title, body: notes, draft: false, prerelease: false });
+  if (release.status === 422) {
+    // 重试撞上「已存在」：回读一次（上一次可能已成功，只是响应丢了）
+    release = await apiRetry("GET", `${REPO}/releases/tags/${tagName}`, undefined, [200]);
+  }
+  if (release.status !== 201 && release.status !== 200) { console.error("建 release 失败:", release.status, JSON.stringify(release.body).slice(0, 200)); process.exit(1); }
   console.log("release ->", release.body.html_url);
 }
 

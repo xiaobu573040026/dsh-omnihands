@@ -6,3 +6,5 @@
 2026-12-17 11:40 [决定] 补 webServer 路由注册测试 + legacy python 探测 → 173/173，覆盖率行 85.46（↑0.31），证伪两条（只注册5条 FAIL；无python skip）。
 2026-12-17 11:50 [决定] 给 sync.mjs 加瞬时失败重试 → 174/174，证伪旧版守卫 FAIL；发版时顺带实测 sync 成功。
 2026-12-17 11:40 [决定] 补限流门控测试（checkRate 零覆盖）→ 176/176，index.js 行覆盖 89.38→90.80，证伪 if(false) 时 FAIL。
+2026-12-17 11:55 [决定] 1.18.4 发版首次 sync 遇 POST /git/trees ENOTFOUND → exit 1 → 加 apiRetry 写请求重试 → 重试后 sync exit 0，release 一次过（附件 ECONNRESET 自动重试成功）。
+2026-12-17 12:05 [决定] 给 release.mjs 的 tag/release 请求加重试 → 177/177，证伪旧版守卫 FAIL。

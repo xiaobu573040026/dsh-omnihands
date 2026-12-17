@@ -1806,3 +1806,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 
 
 **顺带（同轮实测踩到）**：本轮第一次发版 sync 在 `POST /git/trees` 遇 `ENOTFOUND` → exit 1 —— 上一轮只给 GET 与 blob 上传加了重试，写请求（建树 / commit / 更新 ref）还没有。新增 `apiRetry` 对三个幂等写请求重试 3 次；守卫测试断言三个调用点；证伪旧版 FAIL（91/92）。
+
+
+---
+
+## 八十七、release.mjs 的 tag / release 请求重试（1.18.5）
+
+**缺口**：1.18.3/1.18.4 给 sync.mjs 加了重试，但 `release.mjs` 里只有附件上传有重试（1.3.0 加过）。读 main、建 tag、建 release 都是一次瞬时失败就 exit 1。
+
+**修复**：新增 sleep / transient / apiRetry（与 sync 同款）；5 处调用改走 apiRetry；建 release 422（already_exists）时回读一次 GET。
+
+**验证**：177/177、legacy 155/155、覆盖率 85.56/81.50/67.08；证伪（还原旧 release.mjs）→ 守卫 FAIL（92/93）。
+
+**教训**：发版链路（sync → release → 附件）三段要同款重试，别只修一段。
