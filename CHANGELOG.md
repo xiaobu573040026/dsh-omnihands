@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.10] — 2026-12-17
+
+### 一句话
+补 `unregister` 路径的测试：关掉工具后**真的从宿主注销**（disposer 被调用、registry 移除），此前 139-144 行零覆盖。`lib/index.js` 行覆盖 91.50 → **93.98**。187/187。
+
+### 缺口
+
+- `lib/index.js:138-145` 的 `unregister` 分支（关工具 → dispose → registry.delete）零覆盖；
+- 之前只测过「开关状态」与「面板显示」，没测过「关掉工具后宿主 registry 里确实没有它」—— 若 unregister 坏了，工具会继续出现在模型可调用的清单里（开关形同虚设）。
+
+### 修复
+
+- 新增 1 条测试：mock `scoped.tools.register`（记录 disposer）与 `webServer.register`（捕获路由）→ `apply` → 经真实 `/mutate` 路由发 `setTool ultra_stat false` → 断言 `registry` 不含 `ultra_stat` 且 disposer 被调用；finally 恢复 state；
+- 覆盖率：`lib/index.js` 行 91.50 → 93.98，函数 65.69 → 67.33。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 187/187（186 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.02 / 函数 82.08 / 分支 67.45（行↑0.27、函数↑0.43）|
+| 证伪：`syncOpsTools` 不调用 unregister | 该测试 FAIL（102/103）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.9`；本地 `.tmp-omnihands-test.bak-1.18.9` 可还原。
+
+---
+
 ## [1.18.9] — 2026-12-17
 
 ### 一句话

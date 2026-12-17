@@ -1879,3 +1879,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 证伪 1（旧版硬编码路径指向不存在用户）→ ENOENT 崩 exit 1；证伪 2（还原旧 selfcheck）→ 守卫 FAIL（101/102）；全量 186/186、legacy 155/155。
 
 **教训**：门禁脚本里的硬编码路径 = 换机器就失效 —— 路径一律从环境推导，缺失时跳过而不是崩。
+
+
+---
+
+## 九十二、关工具要真的注销：unregister 路径补测（1.18.10）
+
+**缺口**：`lib/index.js:138-145` 的 unregister 分支零覆盖 —— 之前只测开关状态与面板显示，没测「关掉后宿主 registry 里确实没有它」。若 unregister 坏了，工具仍可被模型调用（开关形同虚设）。
+
+**修复**：新增测试 —— mock tools.register（记录 disposer）+ webServer.register（捕获路由）→ 经真实 /mutate 路由发 setTool false → 断言 registry 不含该工具且 disposer 被调用。
+
+**验证**：187/187、legacy 155/155；覆盖率 行 86.02 / 函数 82.08 / 分支 67.45（index.js 91.50→93.98）；证伪（不调用 unregister）→ 测试 FAIL（102/103）。
+
+**教训**：「开关」不只是状态字段 —— 必须验证它真的改变了模型可见的工具清单。

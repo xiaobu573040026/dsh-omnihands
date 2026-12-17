@@ -526,6 +526,41 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 关工具 → 真的从宿主注销（1.18.10：unregister 分支此前零覆盖） ----------
+
+test("关工具：/mutate setTool false 后从 registry 注销（disposer 被调用）", async () => {
+  const registered = new Map();
+  const disposed = [];
+  const routes = [];
+  const fakeScoped = {
+    tools: { register: (d) => { registered.set(d.name, d); return () => { disposed.push(d.name); registered.delete(d.name); }; } },
+    get: (k) => (k === "webServer" ? { register: (r) => { routes.push(r); return () => {}; } } : undefined),
+    effect: (fn) => { fn(); return () => {}; },
+  };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && (sv.includes("tools") || sv.includes("webServer"))) fn(fakeScoped); },
+    get: () => undefined,
+    on() {},
+  };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(registered.has("ultra_stat"), "默认应注册 ultra_stat");
+  const mutate = routes.find((r) => r.path.endsWith("/mutate"));
+  assert.ok(mutate, "应注册 /mutate 路由");
+  const body = JSON.stringify({ ops: [{ op: "setTool", name: "ultra_stat", enabled: false }] });
+  const req = { headers: { host: "127.0.0.1:1", "content-type": "application/json" }, method: "POST", async *[Symbol.asyncIterator]() { yield Buffer.from(body); } };
+  let status = null;
+  const res = { writeHead: (s) => { status = s; }, end: () => {} };
+  try {
+    await mutate.handler(req, res);
+    assert.equal(status, 200, "mutate 应成功");
+    assert.ok(!registered.has("ultra_stat"), "关掉后应从 registry 移除");
+    assert.ok(disposed.includes("ultra_stat"), "disposer 应被调用");
+  } finally {
+    patchState((d) => { if (d.tools) delete d.tools.ultra_stat; });
+  }
+});
 // ---------- selfcheck 环境耦合（1.18.9） ----------
 
 test("selfcheck：不硬编码用户路径，profile 缺失时跳过而不是崩", () => {

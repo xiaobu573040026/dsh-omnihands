@@ -73,3 +73,9 @@
 - 关联锚点：A-011
 - 文件：scripts/selfcheck.mjs:7-20
 - 反证条件：若旧版在无该用户路径时仍 exit 0，则缺口不成立。
+### A-013 关工具要真的注销（unregister 路径，1.18.10）
+- 触发词：unregister / 关工具 / registry / disposer / setTool false
+- 事实：unregister 分支（index.js:138-145）此前零覆盖。1.18.10 经真实 /mutate 路由验证：setTool false → disposer 被调用、registry 移除。index.js 行 91.50→93.98。
+- 关联锚点：A-010
+- 文件：test/omnihands.test.mjs 关工具测试；lib/index.js:138-145
+- 反证条件：若 syncOpsTools 不调用 unregister 测试仍过，则测试无效。

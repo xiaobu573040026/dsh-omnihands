@@ -12,3 +12,4 @@
 2026-12-17 12:30 [决定] 补 post-execute 观测钩子 + tool-aborted + vscode 限流测试 → 181/181，index.js 91.50；证伪两处 if(false) → 2 FAIL。
 2026-12-17 12:40 [决定] 给 preflight 门禁加 4 条测试 → 185/185；发现 import scripts 改变覆盖率口径（函数 81.76→81.65），如实记录并更新基线。
 2026-12-17 12:50 [决定] selfcheck 去硬编码（DSH_HOME 推导 + hasProfile 跳过）→ 186/186；证伪旧版 ENOENT 崩 exit 1。
+2026-12-17 13:00 [决定] 补 unregister 路径测试（真实 /mutate 路由）→ 187/187，index.js 93.98；证伪不注销 → FAIL。
