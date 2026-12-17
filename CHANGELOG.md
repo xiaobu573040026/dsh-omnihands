@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.11] — 2026-12-17
+
+### 一句话
+补 `getWorkspace` 的 `state.vscode.workspace` 配置分支测试（此前 105-109 零覆盖）：面板里配的工作区要真的进入 `/state` 快照。188/188。
+
+### 缺口
+
+- `lib/index.js:104-110` 的 `getWorkspace()` 三个来源（`state.vscode.workspace` → `state.lastBase` → `process.cwd()`）里，配置分支从未被测试；
+- 面板上设置的 workspace 是否真的进入 `/state` 快照（`snapshot.vscode.workspace`）没有验证 —— 配了却不生效也不会被发现。
+
+### 修复
+
+- 新增 1 条测试：`patchState` 设 `vscode.workspace = "C:/configured/ws"` → `apply`（mock webServer 捕获路由）→ 调 `/state` handler → 断言 `value.vscode.workspace` 等于配置值；finally 清掉；
+- 覆盖率：`lib/index.js` 函数 67.33 → 68.87。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 188/188（187 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.05 / 函数 82.37 / 分支 67.35（行↑0.03、函数↑0.29）|
+| 证伪：去掉 configured 优先分支 | 该测试 FAIL（103/104）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.10`；本地 `.tmp-omnihands-test.bak-1.18.10` 可还原。
+
+---
+
 ## [1.18.10] — 2026-12-17
 
 ### 一句话

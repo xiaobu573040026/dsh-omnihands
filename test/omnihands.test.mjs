@@ -526,6 +526,36 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- getWorkspace 的 vscode.workspace 配置分支（1.18.11：此前零覆盖） ----------
+
+test("getWorkspace：state.vscode.workspace 配置优先生效（/state 快照可见）", async () => {
+  const routes = [];
+  const fakeScoped = {
+    tools: { register: () => () => {} },
+    get: (k) => (k === "webServer" ? { register: (r) => { routes.push(r); return () => {}; } } : undefined),
+    effect: (fn) => { fn(); return () => {}; },
+  };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && (sv.includes("tools") || sv.includes("webServer"))) fn(fakeScoped); },
+    get: () => undefined,
+    on() {},
+  };
+  patchState((d) => { d.vscode = d.vscode || {}; d.vscode.workspace = "C:/configured/ws"; });
+  try {
+    apply(ctx, { bridge: fakeBridge });
+    await new Promise((r) => setTimeout(r, 20));
+    const stateRoute = routes.find((r) => r.path.endsWith("/state"));
+    assert.ok(stateRoute, "应注册 /state 路由");
+    let out = null;
+    const res = { writeHead: () => {}, end: (s) => { try { out = JSON.parse(s); } catch {} } };
+    await stateRoute.handler({ headers: { host: "127.0.0.1:1" }, method: "GET" }, res);
+    assert.ok(out && out.ok === true, "state 应返回 ok");
+    assert.equal(out.value.vscode.workspace, "C:/configured/ws", "配置的 workspace 应进入快照");
+  } finally {
+    patchState((d) => { if (d.vscode) delete d.vscode.workspace; });
+  }
+});
 // ---------- 关工具 → 真的从宿主注销（1.18.10：unregister 分支此前零覆盖） ----------
 
 test("关工具：/mutate setTool false 后从 registry 注销（disposer 被调用）", async () => {

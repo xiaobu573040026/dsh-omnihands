@@ -79,3 +79,9 @@
 - 关联锚点：A-010
 - 文件：test/omnihands.test.mjs 关工具测试；lib/index.js:138-145
 - 反证条件：若 syncOpsTools 不调用 unregister 测试仍过，则测试无效。
+### A-014 配置项「存了」不等于「生效」（1.18.11）
+- 触发词：getWorkspace / vscode.workspace / /state 快照 / 配置分支
+- 事实：getWorkspace 的 state.vscode.workspace 分支（index.js:105-109）此前零覆盖。1.18.11 测试：patchState 设 workspace → /state 快照的 value.vscode.workspace 等于配置值。
+- 关联锚点：A-013
+- 文件：test/omnihands.test.mjs getWorkspace 测试；lib/index.js:104-110
+- 反证条件：若去掉 configured 分支测试仍过，则测试无效。

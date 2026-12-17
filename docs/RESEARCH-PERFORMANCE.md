@@ -1892,3 +1892,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：187/187、legacy 155/155；覆盖率 行 86.02 / 函数 82.08 / 分支 67.45（index.js 91.50→93.98）；证伪（不调用 unregister）→ 测试 FAIL（102/103）。
 
 **教训**：「开关」不只是状态字段 —— 必须验证它真的改变了模型可见的工具清单。
+
+
+---
+
+## 九十三、getWorkspace 的配置分支：面板配的工作区要真的进快照（1.18.11）
+
+**缺口**：`lib/index.js:104-110` getWorkspace 的 `state.vscode.workspace` 分支零覆盖 —— 面板上设置的 workspace 是否进入 /state 快照从未验证。
+
+**修复**：新增测试 —— patchState 设 vscode.workspace → apply（mock webServer 捕获路由）→ /state handler → 断言 value.vscode.workspace === 配置值。
+
+**验证**：188/188、legacy 155/155；覆盖率 行 86.05 / 函数 82.37 / 分支 67.35（index.js 函数 67.33→68.87）；证伪（去掉 configured 分支）→ 测试 FAIL（103/104）。
+
+**教训**：配置项「存了」不等于「生效」—— 要验证它真的出现在对外的快照里。
