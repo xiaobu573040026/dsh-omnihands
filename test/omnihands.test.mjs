@@ -526,6 +526,13 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 测试健壮性（1.18.12） ----------
+
+test("测试健壮性：watch 阈值 2900 + 长命令跨平台（不再硬编码 ping -n）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "test", "ops-tools-more.test.mjs"), "utf8");
+  assert.match(src, /Date\.now\(\) - t0 < 2900/, "watch stopOnFirst 阈值应放宽到 2900（并发下防 flaky）");
+  assert.match(src, /process\.platform === "win32" \? "ping -n 6 127\.0\.0\.1" : "sleep 6"/, "长命令要跨平台");
+});
 // ---------- getWorkspace 的 vscode.workspace 配置分支（1.18.11：此前零覆盖） ----------
 
 test("getWorkspace：state.vscode.workspace 配置优先生效（/state 快照可见）", async () => {

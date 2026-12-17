@@ -14,6 +14,38 @@
 
 ---
 
+## [1.18.12] — 2026-12-17
+
+### 一句话
+两处测试健壮性：`ultra_watch` 的 stopOnFirst 阈值 2500 → 2900（并发下防 flaky）；`ping -n 6` 硬编码改成跨平台（Windows 用 ping，其它用 sleep）。189/189。
+
+### 缺口
+
+- `ops-tools-more.test.mjs:490` `assert.ok(Date.now() - t0 < 2500, "stopOnFirst 应提前返回")` —— 3s 窗口里留 500ms 余量，并发测试/高负载下事件循环延迟会让它偶发失败（与 1.18.11 ultra_proc 超时同源）；
+- 同文件 `shAction({ command: "ping -n 6 127.0.0.1", timeoutMs: 1000 })` 硬编码 Windows ping 参数（Linux 是 `-c`）→ 非 Windows 上「超时被终止」这条测试会失败。
+
+### 修复
+
+- 阈值 2500 → 2900（仍是「< 3s 窗口」语义，只是放宽余量）；
+- 长命令跨平台：`process.platform === "win32" ? "ping -n 6 127.0.0.1" : "sleep 6"`；
+- 新增 1 条守卫测试（断言阈值 2900 + 跨平台三元表达式）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 189/189（188 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.05 / 函数 82.23 / 分支 67.40 |
+| 证伪：还原旧测试文件 | 守卫 FAIL（104/105）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.11`；本地 `.tmp-tools-more.bak-1.18.11` 可还原。
+
+---
+
 ## [1.18.11] — 2026-12-17
 
 ### 一句话

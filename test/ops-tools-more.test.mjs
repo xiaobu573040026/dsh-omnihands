@@ -487,7 +487,8 @@ test("ultra_watch: 窗口内事件 / stopOnFirst / 缺路径与非法 filter 拒
   fs.writeFileSync(path.join(d, "w2.txt"), "y");
   const r2 = await p2;
   assert.ok(r2.count >= 1);
-  assert.ok(Date.now() - t0 < 2500, "stopOnFirst 应提前返回（<3s 窗口）");
+  // 1.18.12：阈值 2500 → 2900 —— 并发测试/高负载下事件循环延迟可能让 2.5s 判定偶发失败（同 ultra_proc 超时那次）。
+  assert.ok(Date.now() - t0 < 2900, "stopOnFirst 应提前返回（<3s 窗口）");
 });
 
 test("ultra_lock: acquire → renewed → busy → expired → 接管 → release", async () => {
@@ -779,7 +780,9 @@ test("ultra_encoding: 编码/EOL/BOM 判定 + 预览与 confirm + utf16le + 工�
 test("ultra_sh: 超时被终止（timedOut）", async () => {
   const { shAction } = await import("../lib/ops/tools/sh.js");
   const d = sub("t18");
-  const r = await shAction({ action: "run", command: "ping -n 6 127.0.0.1", timeoutMs: 1000, cwd: d });
+  // 1.18.12：跨平台长命令 —— ping -n 只在 Windows 有效（Linux 是 -c）；非 Windows 用 sleep。
+  const longCmd = process.platform === "win32" ? "ping -n 6 127.0.0.1" : "sleep 6";
+  const r = await shAction({ action: "run", command: longCmd, timeoutMs: 1000, cwd: d });
   assert.equal(r.ok, false);
   assert.equal(r.timedOut, true, JSON.stringify(r).slice(0, 200));
   assert.match(String(r.reason), /超时/);

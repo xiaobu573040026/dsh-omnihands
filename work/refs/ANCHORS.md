@@ -85,3 +85,15 @@
 - 关联锚点：A-013
 - 文件：test/omnihands.test.mjs getWorkspace 测试；lib/index.js:104-110
 - 反证条件：若去掉 configured 分支测试仍过，则测试无效。
+### A-015 并发测试下 PowerShell 查询会超时（1.18.11）
+- 触发词：ultra_proc / 超时 / flaky / 38s / listWindows / 20s
+- 事实：1.18.11 发版门禁里 ultra_proc 测试失败（38.6s）—— listWindows 快路径超时 20s，并发测试（6 文件并行）下 PowerShell 冷启动超时 → ok:false。已把快路径超时提到 45s（与 full 一致）。复跑 2 次 188/188。
+- 关联锚点：A-009
+- 文件：lib/ops/tools/proc.js listWindows；test/ops-tools-more.test.mjs ultra_proc
+- 反证条件：若提高超时后仍偶发失败，则不是超时而是查询本身失败。
+### A-016 测试里的时间余量与平台命令（1.18.12）
+- 触发词：flaky / 时间余量 / ping -n / 跨平台 / watch stopOnFirst
+- 事实：ops-tools-more 的 watch 阈值 2500ms（3s 窗口）在并发下偶发失败 → 放宽到 2900；ping -n 6 是 Windows 专属 → 平台三元（win32 ping / 其它 sleep）。
+- 关联锚点：A-015
+- 文件：test/ops-tools-more.test.mjs:490,782
+- 反证条件：若非 Windows 上该测试仍失败，则还有其它平台耦合。
