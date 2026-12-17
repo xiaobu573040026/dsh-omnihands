@@ -103,3 +103,9 @@
 - 关联锚点：A-016
 - 文件：test/legacy/env-fix.test.mjs:51
 - 反证条件：若再出现时间阈值类 flaky，说明还有未扫到的。
+### A-018 面板每个按钮背后都是一个 op（1.18.14）
+- 触发词：applyOps / preset / setVscode / setUi / setWorkspace / setSpawnMode / bridge.js 覆盖
+- 事实：applyOps 只测过 4 个 op；preset/setVscode/setUi/setWorkspace/setSpawnMode 零覆盖。1.18.14 走真实 /mutate 路由补测 5 个 op → bridge.js 行 77.56→85.37。
+- 关联锚点：A-013
+- 文件：test/omnihands.test.mjs applyOps 测试；lib/bridge.js:188-237
+- 反证条件：若禁用 setUi 分支测试仍过，则测试无效。

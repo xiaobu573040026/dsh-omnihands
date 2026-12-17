@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.14] — 2026-12-17
+
+### 一句话
+补 `applyOps` 的 `preset` / `setVscode` / `setUi` / `setWorkspace` / `setSpawnMode` 五个 op 的测试（此前零覆盖），`lib/bridge.js` 行覆盖 77.56 → **85.37**。191/191。
+
+### 缺口
+
+- `lib/bridge.js` 的 `applyOps` 只测过 `setTool` / `setGroup` / `setVscodeGroup` / `setVscodeTool`；`preset`（语义预设批量开关）、`setVscode`、`setUi`、`setWorkspace`、`setSpawnMode` 五个 op 分支零覆盖（188-237 行）；
+- 面板的「语义预设」按钮（readonly / minimal）走的就是 `preset` —— 它坏掉不会被发现。
+
+### 修复
+
+- 新增 1 条测试：走真实 `/mutate` 路由依次发 5 个 op，断言状态变化（preset readonly 关掉一批工具 / setVscode false 关闭语义层 / setUi 合并 theme / setWorkspace 写 workspace / setSpawnMode 写 spawnMode）；finally 恢复 state；
+- 覆盖率：`lib/bridge.js` 行 77.56 → 85.37。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 191/191（190 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.24 / 函数 82.95 / 分支 67.57（行↑0.19、函数↑0.72）|
+| 证伪：把 `setUi` 分支改 `else if (false)` | 该测试 FAIL（106/107）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.13`；本地 `.tmp-omnihands-test.bak-1.18.13` 可还原。
+
+---
+
 ## [1.18.13] — 2026-12-17
 
 ### 一句话

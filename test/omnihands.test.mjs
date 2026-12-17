@@ -526,6 +526,54 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- applyOps 的其它 op 类型（1.18.14：preset/setVscode/setUi/setWorkspace/setSpawnMode 零覆盖） ----------
+
+test("applyOps：preset / setVscode / setUi / setWorkspace / setSpawnMode 各 op 生效", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  const state = await import("../lib/state.js");
+  const routes = makeRoutes({
+    bridge: { tools: [], status: () => ({ state: "idle" }), restart: async () => ({ state: "idle" }), refreshTools: async () => [] },
+    registry: { has: () => false, size: 0 },
+    readState: state.readState, patchState: state.patchState,
+    syncAll: () => {}, syncOpsTools: () => {}, syncVscodeTools: () => {},
+    toolMeta: cat.OPS_TOOL_META, opsGroups: cat.OPS_GROUPS, vscodeGroups: cat.VSCODE_GROUPS, opsTools: TOOLS,
+    statePath: state.STATE_PATH, stateDir: state.STATE_DIR, pluginName: "omnihands", getWorkspace: () => ROOT,
+  });
+  const route = routes.find((r) => r.path.endsWith("/mutate"));
+  const call = async (ops) => {
+    let status = null; let out = null;
+    const res = { writeHead: (s) => { status = s; }, end: (s) => { try { out = JSON.parse(s); } catch {} } };
+    const req = { headers: { host: "127.0.0.1:1", "content-type": "application/json" }, method: "POST", async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ ops })); } };
+    await route.handler(req, res);
+    return { status, out };
+  };
+  try {
+    let r = await call([{ op: "preset", mode: "readonly" }]);
+    assert.equal(r.status, 200);
+    const st1 = state.readState();
+    assert.ok(Object.keys(st1.tools || {}).length > 0, "preset readonly 应关掉一批 ops 工具");
+    r = await call([{ op: "setVscode", enabled: false }]);
+    assert.equal(r.status, 200);
+    assert.equal(state.readState().vscode.enabled, false, "setVscode false 应关闭 vscode 语义层");
+    r = await call([{ op: "setUi", patch: { theme: "dark" } }]);
+    assert.equal(r.status, 200);
+    assert.equal(state.readState().ui.theme, "dark", "setUi 应合并 patch");
+    r = await call([{ op: "setWorkspace", path: "C:/ws2" }]);
+    assert.equal(r.status, 200);
+    assert.equal(state.readState().vscode.workspace, "C:/ws2", "setWorkspace 应写入 workspace");
+    r = await call([{ op: "setSpawnMode", mode: "always" }]);
+    assert.equal(r.status, 200);
+    assert.equal(state.readState().vscode.spawnMode, "always", "setSpawnMode 应写入 spawnMode");
+  } finally {
+    state.patchState((d) => {
+      d.tools = {}; d.groups = {};
+      d.vscode = { enabled: true, autoLaunch: true, groups: {}, disabledTools: {} };
+      d.ui = { theme: "auto", density: "comfortable", showDisabled: true };
+    });
+  }
+});
 // ---------- 测试健壮性（1.18.13） ----------
 
 test("测试健壮性：env-fix 的 UNC 阈值放宽到 15000（不再是 5000）", () => {

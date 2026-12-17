@@ -1934,3 +1934,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：190/190、legacy 155/155；覆盖率 86.05/82.23/67.29；证伪（还原旧文件）→ 守卫 FAIL（105/106）。
 
 **教训**：时间阈值这类 flaky 源要一次扫干净 —— 三次踩坑（ultra_proc / watch / env-fix）都同一个模式。
+
+
+---
+
+## 九十六、applyOps 的五个 op：preset/setVscode/setUi/setWorkspace/setSpawnMode 补测（1.18.14）
+
+**缺口**：applyOps 只测过 setTool/setGroup/setVscodeGroup/setVscodeTool；preset（面板语义预设按钮走它）、setVscode、setUi、setWorkspace、setSpawnMode 五个 op 分支零覆盖。
+
+**修复**：走真实 /mutate 路由依次发 5 个 op，断言状态变化；finally 恢复。
+
+**验证**：191/191、legacy 155/155；覆盖率 行 86.24 / 函数 82.95 / 分支 67.57（bridge.js 77.56→85.37）；证伪（setUi 改 if(false)）→ 测试 FAIL（106/107）。
+
+**教训**：面板的每个按钮背后都是一个 op —— 没测到的 op 等于没验证过的按钮。
