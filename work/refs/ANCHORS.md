@@ -121,3 +121,9 @@
 - 关联锚点：A-019
 - 文件：test/omnihands.test.mjs vscode 路由测试；lib/bridge.js:97-108,314-330
 - 反证条件：若 bridge.tools 非空时快照仍无工具，则映射坏了。
+### A-021 修过的坑要留测试：%NAME% 展开与 blocked（1.18.17）
+- 触发词：exec / %NAME% / cmd 展开 / blocked / A-275
+- 事实：exec.js 的 quoteArg blocked 与 %NAME% 间接传递零覆盖。1.18.17 测：a%PATH%b 原样到达（不展开）、a%PATH% b blocked 报错、空文件名不抛。exec.js 行 91.95→98.85。
+- 关联锚点：A-019
+- 文件：test/omnihands.test.mjs exec 测试；lib/ops/core/exec.js:90-131
+- 反证条件：若禁用 blocked 测试仍过，则测试无效。

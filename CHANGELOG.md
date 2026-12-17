@@ -14,6 +14,40 @@
 
 ---
 
+## [1.18.17] — 2026-12-17
+
+### 一句话
+补 `exec.js` 的三条路径：`%NAME%` 参数经环境变量间接传递（不被 cmd 展开）、含空白/元字符时 `blocked` 明确报错、空文件名 spawn 抛错被 catch。`exec.js` 行覆盖 91.95 → **98.85**。194/194。
+
+### 缺口
+
+- `lib/ops/core/exec.js` 的 `quoteArg` blocked 分支（93-96 + 122-126）与 `rawExec` 的 spawn 抛错 catch（65-67）零覆盖；
+- `%PATH%` 这类成对百分号参数是「cmd 展开」事故（A-275）的修复，但没有测试钉住「原样到达 + 含空白时明确报错」这两个行为。
+
+### 修复
+
+- 新增 1 条测试（Windows 上跑 cmd 段，其它平台 `t.skip`）：
+  - `run("", [])` → `ok:false` + 有 error 文案（不抛）；
+  - `run("echo", ["a%PATH%b"], { shell: true })` → `ok:true` 且 stdout 含 `a%PATH%b`（不被展开）；
+  - `run("echo", ["a%PATH% b"], { shell: true })` → `ok:false` + error 含「无法安全传递」；
+- 覆盖率：`exec.js` 91.95 → 98.85（只剩 GBK 回退 46-47 两行）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 194/194（193 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.75 / 函数 83.53 / 分支 67.87（行↑0.12、分支↑0.10）|
+| 证伪：禁用 blocked 检查 | 该测试 FAIL（109/110）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.16`；本地 `.tmp-omnihands-test.bak-1.18.16` 可还原。
+
+---
+
 ## [1.18.16] — 2026-12-17
 
 ### 一句话

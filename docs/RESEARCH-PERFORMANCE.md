@@ -1973,3 +1973,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：193/193、legacy 155/155；覆盖率 行 86.63 / 函数 83.53 / 分支 67.77（bridge.js 89.51→94.88）；证伪（去掉 refreshTools 调用）→ 测试 FAIL（108/109）。
 
 **教训**：mock 的 bridge.tools 为空 = 面板 vscode 分组永远没被真实验证 —— 测试夹具要给真实形状。
+
+
+---
+
+## 九十九、exec 的 %NAME% 间接传递与 blocked（1.18.17）
+
+**缺口**：exec.js 的 quoteArg blocked 分支（93-96 + 122-126）与 rawExec spawn 抛错 catch（65-67）零覆盖；%PATH% 参数「原样到达 + 含空白时报错」这两个行为没有测试钉住。
+
+**修复**：一条测试（Windows 跑 cmd 段，其它 skip）—— 空文件名不抛；a%PATH%b 原样到达；a%PATH% b blocked 报错。
+
+**验证**：194/194、legacy 155/155；覆盖率 行 86.75 / 函数 83.53 / 分支 67.87（exec.js 91.95→98.85）；证伪（禁用 blocked 检查）→ 测试 FAIL（109/110）。
+
+**教训**：修过的坑要留测试 —— %NAME% 展开是 A-275 的事故，没有测试它会被再踩一次。

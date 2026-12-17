@@ -526,6 +526,24 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- exec：%NAME% 间接传递 / blocked / spawn 抛错（1.18.17：此前零覆盖） ----------
+
+test("exec：%NAME% 参数不被 cmd 展开；含空白元字符时 blocked；空文件名不抛", async (t) => {
+  const { run } = await import("../lib/ops/core/exec.js");
+  // 空文件名：spawn 抛错被 catch（任何平台）
+  const empty = await run("", []);
+  assert.equal(empty.ok, false, "空文件名应返回 ok:false 而不是抛");
+  assert.ok(String(empty.error).length > 0, "应给出 error 文案");
+  if (process.platform !== "win32") return t.skip("cmd.exe 路径仅 Windows");
+  // 成对 %NAME% 无空白 → 走环境变量间接传递，cmd 不展开
+  const ok = await run("echo", ["a%PATH%b"], { shell: true });
+  assert.equal(ok.ok, true, JSON.stringify(ok).slice(0, 200));
+  assert.match(String(ok.stdout), /a%PATH%b/, "成对 %NAME% 不应被 cmd 展开");
+  // 含空白 → blocked（不能安全传递）
+  const bad = await run("echo", ["a%PATH% b"], { shell: true });
+  assert.equal(bad.ok, false);
+  assert.match(String(bad.error), /无法安全传递/);
+});
 // ---------- /vscode/reconnect、/vscode/refresh 与 vscode 工具快照映射（1.18.16：此前零覆盖） ----------
 
 test("控制面板路由：/vscode/reconnect 与 /vscode/refresh 走 bridge；快照含 vscode 工具", async () => {
