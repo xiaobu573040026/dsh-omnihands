@@ -540,6 +540,49 @@ test("systemPrompt：section 注册后不得立刻 dispose（否则段落被撤�
   assert.equal(sections.length, 1, "应注册 1 个 prompt section");
   assert.equal(disposed, 0, "section 的 disposer 不应在注册后立刻被调用（会撤销段落）");
 });
+
+// ---------- bridge.js 剩余未覆盖分支：writeJson / guardPost 非 JSON / export 失败 / open-state-dir（1.18.23） ----------
+
+test("bridge.js 剩余分支：guardPost 415 / export 失败 / open-state-dir", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  const state = await import("../lib/state.js");
+  const deps = {
+    bridge: { tools: [], status: () => ({ state: "idle" }), restart: async () => ({ state: "idle" }), refreshTools: async () => [] },
+    registry: { has: () => false, size: 0 },
+    readState: state.readState, patchState: state.patchState,
+    syncAll: () => {}, syncOpsTools: () => {}, syncVscodeTools: () => {},
+    toolMeta: cat.OPS_TOOL_META, opsGroups: cat.OPS_GROUPS, vscodeGroups: cat.VSCODE_GROUPS, opsTools: TOOLS,
+    statePath: state.STATE_PATH, stateDir: state.STATE_DIR, pluginName: "omnihands", getWorkspace: () => ROOT,
+  };
+  const routes = makeRoutes(deps);
+  let status = null; let headersOut = null; let raw = null;
+  const res = { writeHead: (s, h) => { status = s; headersOut = h || null; }, end: (s) => { raw = s === undefined ? null : s; } };
+  const doCall = async (route, { method = "POST", url = "", headers } = {}) => {
+    status = null; headersOut = null; raw = null;
+    const req = { headers: headers || { host: "127.0.0.1:1", "content-type": "application/json" }, method, url, async *[Symbol.asyncIterator]() { yield Buffer.from("{}"); } };
+    await route.handler(req, res);
+    let out = raw; try { out = JSON.parse(raw); } catch {}
+    return { status, headers: headersOut, out };
+  };
+  // 1) POST 缺 content-type → 415（bridge.js 256-257 / 260）
+  let r = await doCall(routes.find((x) => x.path.endsWith("/history/clear")), { headers: { host: "127.0.0.1:1" } });
+  assert.equal(r.status, 415, "缺 application/json 应 415");
+  // 2) text/plain 也 415
+  r = await doCall(routes.find((x) => x.path.endsWith("/history/clear")), { headers: { host: "127.0.0.1:1", "content-type": "text/plain" } });
+  assert.equal(r.status, 415, "text/plain 应 415");
+  // 3) export.md 失败 → 500 export-failed（358-359）：让 registry.has 抛错把 snapshot 打挂
+  const routes2 = makeRoutes({ ...deps, registry: { has: () => { throw new Error("boom-registry"); }, size: 0 } });
+  r = await doCall(routes2.find((x) => x.path.endsWith("/export.md")), { method: "GET", headers: { host: "127.0.0.1:1" } });
+  assert.equal(r.status, 500, "export 失败应 500");
+  assert.equal(r.out.code, "export-failed");
+  // 4) /open-state-dir 存在且是 POST 路由（不实际触发 spawn，避免弹资源管理器）
+  const open = routes.find((x) => x.path.endsWith("/open-state-dir"));
+  assert.ok(open, "应有 /open-state-dir 路由");
+  r = await doCall(open, { method: "GET", headers: { host: "127.0.0.1:1" } });
+  assert.equal(r.status, 405, "GET 应 405");
+});
 // ---------- systemPrompt 注入的三处 catch（1.18.21：548-549 / 551-552 / 556-557） ----------
 
 test("systemPrompt 注入：context 抛错 / disposer 抛错 / inject 抛错都不崩", async () => {

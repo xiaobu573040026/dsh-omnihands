@@ -157,3 +157,9 @@
 - 关联锚点：A-005
 - 文件：scripts/release.mjs apiRetry；scripts/sync.mjs apiGet/apiRetry
 - 反证条件：若 5 次指数退避后仍频繁 exit，则是网络层问题而非重试次数。
+### A-027 安全加固的反向分支比放行分支更重要（1.18.23）
+- 触发词：415 / guardPost / CSRF 加固 / text/plain 被拦 / 反向分支
+- 事实：1.17.52 的 CSRF 加固（写操作必须 application/json）此前只测了「JSON 放行」，415 的拦截分支零覆盖；1.18.23 补测后 bridge.js 行 95.12→95.61。
+- 关联锚点：A-015, A-020
+- 文件：test/omnihands.test.mjs 的 bridge.js 剩余分支测试；lib/bridge.js 256-260
+- 反证条件：若 415 断言在去掉 ct 判断后仍通过，则该断言测的是别的东西。

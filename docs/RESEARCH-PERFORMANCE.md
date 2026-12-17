@@ -2055,3 +2055,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：200/200、legacy 155/155；覆盖率 行 86.93 / 函数 83.67 / 分支 68.35；证伪（attempts 改回 3）→ 守卫 FAIL（115/116）。
 
 **教训**：重试次数是发版可靠性的直接参数 —— 实测失败一次就把它从 3 提到 5。
+
+
+---
+
+## 一百零五、bridge.js 剩余分支补测：CSRF 415 分支首次被真正验证（1.18.23）
+
+**缺口**：bridge.js 行覆盖 95.12 / 函数 66.67。未覆盖：writeJson 兜底（23-24）、guardPost 非 JSON → 415（256-257 260-266）、export.md catch（358-359）、/open-state-dir（400-406）。其中 415 分支是 1.17.52 CSRF 加固的核心判断 —— 此前只测过 JSON 放行，没测非 JSON 真的被拦。
+
+**修复**：新增 1 条测试覆盖：缺 content-type 415 / text/plain 415 / export 抛错 500 export-failed / /open-state-dir GET 405（不触发真实 spawn）。
+
+**验证**：201/201、legacy 155/155；覆盖率 行 86.95 / 函数 83.67 / 分支 68.45（bridge.js 95.12 → 95.61）；证伪两条（export catch 改 rethrow → FAIL；415 改 if(false) → FAIL）→ 还原 PASS。
+
+**教训**：安全加固的反向分支（被拦者）比放行分支更重要 —— 只测放行等于没测加固。

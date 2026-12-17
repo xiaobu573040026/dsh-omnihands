@@ -14,6 +14,36 @@
 
 ---
 
+## [1.18.23] — 2026-12-17
+
+### 一句话
+补齐 `bridge.js` 剩余未覆盖分支：**写操作缺 `application/json` 必须 415**（CSRF 加固的关键判断）、**export.md 失败返回 500**、`/open-state-dir` 路由存在性 —— `bridge.js` 行覆盖 95.12 → **95.61**，总行覆盖率 86.93 → **86.95**，总函数 83.67 持平。201/201。
+
+### 缺口
+
+`bridge.js` 行 95.12 / 函数 66.67，未覆盖：`23-24`（writeJson 兜底）、`256-257 260-266`（guardPost 非 JSON → 415）、`358-359`（export.md 的 catch）、`400-406`（/open-state-dir）。其中 **415 分支是 1.17.52 CSRF 加固的核心判断**，此前只测过「JSON 放行」，没测「非 JSON 真的被拦」。
+
+### 修复
+
+- 新增 1 条测试：POST 缺 content-type → 415；`text/plain` → 415；export.md 抛错 → 500 `export-failed`；`/open-state-dir` GET → 405（不触发真实 spawn）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **201/201**（200 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.95 / 函数 83.67 / 分支 68.45（`bridge.js` 95.12 → 95.61）|
+| 证伪 1：export catch 改 rethrow | FAIL（116/117）→ 还原 PASS |
+| 证伪 2：guardPost 415 改 `if(false)` | FAIL（116/117）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.22`；本地 `.tmp-omnihands-test.bak-1.18.22` 可还原。
+
+---
+
 ## [1.18.22] — 2026-12-17
 
 ### 一句话
