@@ -39,6 +39,12 @@
 | 证伪：去掉 configured 优先分支 | 该测试 FAIL（103/104）→ 还原 PASS |
 | 5 关门禁 | 全过 exit 0 |
 
+### 顺带：ultra_proc 快路径超时 20s → 45s（本轮发版门禁实测踩到）
+
+- 1.18.11 发版时 release 门禁里 `ultra_proc` 测试失败（38.6s）：`listWindows` 快路径超时 20s，并发测试下 PowerShell 冷启动超时 → `ok:false` → 断言失败；
+- 修复：`listWindows` 的 `runPs` 超时统一 45000（与 full 路径一致；正常仍是 1–2s，只放宽上限）；
+- 复跑 2 次全量：188/188、legacy 155/155。
+
 ### 回退
 
 `dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.10`；本地 `.tmp-omnihands-test.bak-1.18.10` 可还原。
