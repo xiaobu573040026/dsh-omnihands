@@ -127,3 +127,9 @@
 - 关联锚点：A-019
 - 文件：test/omnihands.test.mjs exec 测试；lib/ops/core/exec.js:90-131
 - 反证条件：若禁用 blocked 测试仍过，则测试无效。
+### A-022 覆盖率到 100% 才算「这个文件没有未知分支」（1.18.18）
+- 触发词：GBK 回退 / decode:auto / exec.js 100% / 最后两行
+- 事实：exec.js 的 GBK 回退（46-47）是最后两行未覆盖。1.18.18 测 0xC4 0xE3 → 「你」；默认 utf8 是替换字符。exec.js 行 100% / 分支 100%。
+- 关联锚点：A-021
+- 文件：test/omnihands.test.mjs decode:auto 测试；lib/ops/core/exec.js:44-48
+- 反证条件：若去掉 GBK 回退测试仍过，则测试无效。

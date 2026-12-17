@@ -526,6 +526,17 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- exec：decode:auto 的 GBK 回退（1.18.18：exec.js 最后两行） ----------
+
+test("exec：decode:auto 对非 UTF-8 输出回退 GBK（0xC4 0xE3 → 你）", async () => {
+  const { run } = await import("../lib/ops/core/exec.js");
+  const r = await run(process.execPath, ["-e", "process.stdout.write(Buffer.from([0xC4,0xE3]))"], { decode: "auto", timeoutMs: 15000 });
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+  assert.equal(r.stdout, "你", "GBK 字节 0xC4 0xE3 应回退解成「你」");
+  // 默认 utf8 模式下同样的字节是替换字符 —— 证明 decode:auto 的价值
+  const u = await run(process.execPath, ["-e", "process.stdout.write(Buffer.from([0xC4,0xE3]))"], { timeoutMs: 15000 });
+  assert.notEqual(u.stdout, "你");
+});
 // ---------- exec：%NAME% 间接传递 / blocked / spawn 抛错（1.18.17：此前零覆盖） ----------
 
 test("exec：%NAME% 参数不被 cmd 展开；含空白元字符时 blocked；空文件名不抛", async (t) => {

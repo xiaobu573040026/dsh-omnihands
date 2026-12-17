@@ -21,3 +21,4 @@
 2026-12-17 14:00 [决定] 补控制面板四路由测试 → 192/192，bridge.js 85.37→89.51；证伪 export.md 置空 → FAIL。
 2026-12-17 14:10 [决定] 补 vscode 路由与快照映射测试（mock bridge.tools 非空）→ 193/193，bridge.js 89.51→94.88；证伪去 refreshTools 调用 → FAIL。
 2026-12-17 14:20 [决定] 补 exec blocked/%NAME%/spawn catch 测试 → 194/194，exec.js 91.95→98.85；证伪禁 blocked → FAIL。
+2026-12-17 14:30 [决定] 补 exec GBK 回退测试 → 195/195，exec.js 行 100%；证伪去 GBK 回退 → FAIL。

@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.18] — 2026-12-17
+
+### 一句话
+补 `exec.js` 的 `decode:"auto"` GBK 回退测试（0xC4 0xE3 → 「你」）—— `lib/ops/core/exec.js` 行覆盖达到 **100%**。195/195。
+
+### 缺口
+
+- `exec.js` 的 `decode` 函数 GBK 回退分支（46-47）是最后两行未覆盖 —— 中文 Windows 的 CLI 常输出 GBK，UTF-8 严格解码失败要回退 GBK，这个行为没有测试；
+- 默认 utf8 模式对非 UTF-8 字节是替换字符 —— 没有测试说明 `decode:"auto"` 的价值。
+
+### 修复
+
+- 新增 1 条测试：`run(node, ["-e", "process.stdout.write(Buffer.from([0xC4,0xE3]))"], { decode: "auto" })` → stdout === 「你」；同样字节在默认 utf8 模式下 ≠ 「你」；
+- 覆盖率：`lib/ops/core/exec.js` 行 **100%**、分支 100%、函数 83.72。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 195/195（194 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.77 / 函数 83.53 / 分支 67.99（行↑0.02、分支↑0.12）|
+| 证伪：去掉 GBK 回退（改直接 toString utf8） | 该测试 FAIL（110/111）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.17`；本地 `.tmp-omnihands-test.bak-1.18.17` 可还原。
+
+---
+
 ## [1.18.17] — 2026-12-17
 
 ### 一句话
