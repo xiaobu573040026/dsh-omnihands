@@ -133,3 +133,9 @@
 - 关联锚点：A-021
 - 文件：test/omnihands.test.mjs decode:auto 测试；lib/ops/core/exec.js:44-48
 - 反证条件：若去掉 GBK 回退测试仍过，则测试无效。
+### A-023 容错 catch 也要有测试（1.18.19）
+- 触发词：容错 / catch / 路由注册失败 / 观测失败 / decision
+- 事实：index.js 的 webServer 注册失败 catch 与 post-execute 观测失败 catch 零覆盖。1.18.19 测：register 第 1 次抛错其余 9 条仍注册；exec.name getter 抛错仍返回 decision。index.js 93.98→94.87。
+- 关联锚点：A-010
+- 文件：test/omnihands.test.mjs 两条容错测试；lib/index.js:401-404,440-442
+- 反证条件：若 catch 改 throw 测试仍过，则测试无效。

@@ -526,6 +526,34 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 两处容错 catch（1.18.19：路由注册失败不影响其余 / 观测抛错不影响 decision） ----------
+
+test("webServer 注入：某条路由注册抛错不影响其余（catch 分支）", async () => {
+  let calls = 0;
+  const ok = [];
+  const fakeWebServer = { register(route) { calls += 1; if (calls === 1) throw new Error("boom"); ok.push(route.path); return () => {}; } };
+  const fakeScoped = { tools: { register: () => () => {} }, get: (k) => (k === "webServer" ? fakeWebServer : undefined), effect: (fn) => { fn(); return () => {}; } };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && (sv.includes("tools") || sv.includes("webServer"))) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(calls, 10, "10 条路由都应尝试注册");
+  assert.equal(ok.length, 9, "第 1 条失败后其余 9 条仍应注册");
+});
+
+test("post-execute 观测内部抛错：仍原样返回 decision（catch 分支）", async () => {
+  let listener = null;
+  const fakeScoped = { tools: { register: () => () => {} }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on(name, fn) { if (name === "tools/post-execute") listener = fn; } };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(typeof listener, "function", "应挂 tools/post-execute");
+  const decision = { ok: true };
+  const badExec = { get name() { throw new Error("boom"); } };
+  const out = await listener(badExec, {}, async () => decision);
+  assert.equal(out, decision, "观测抛错也不能改变上游 decision");
+});
 // ---------- exec：decode:auto 的 GBK 回退（1.18.18：exec.js 最后两行） ----------
 
 test("exec：decode:auto 对非 UTF-8 输出回退 GBK（0xC4 0xE3 → 你）", async () => {

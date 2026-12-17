@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.19] — 2026-12-17
+
+### 一句话
+补两处容错 catch：路由注册抛错不影响其余路由（441-442）、post-execute 观测抛错仍原样返回 decision（402-404）。`lib/index.js` 行覆盖 93.98 → **94.87**。197/197。
+
+### 缺口
+
+- `lib/index.js:440-442`（webServer 路由注册失败 catch）与 `401-404`（post-execute 观测失败 catch）零覆盖；
+- 这两条都是「容错」行为：一条路由注册失败不能拖垮其余 9 条；观测钩子内部抛错不能改变上游 decision（否则会把正常工具调用判坏）。
+
+### 修复
+
+- 新增 2 条测试：
+  - mock `webServer.register` 第 1 次抛错 → 断言 10 条都尝试注册、其余 9 条成功；
+  - mock `exec.name` 为抛错 getter → 断言 listener 仍原样返回 `decision`；
+- 覆盖率：`lib/index.js` 行 93.98 → 94.87。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 197/197（195 + 2）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.83 / 函数 83.53 / 分支 68.09（行↑0.06、分支↑0.10）|
+| 证伪：把两处 catch 改 `throw` | 2 条测试 FAIL（111/113）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.18`；本地 `.tmp-omnihands-test.bak-1.18.18` 可还原。
+
+---
+
 ## [1.18.18] — 2026-12-17
 
 ### 一句话
