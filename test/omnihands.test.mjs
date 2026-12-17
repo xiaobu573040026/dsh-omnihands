@@ -1631,6 +1631,31 @@ test("协同组打开必须显式写 true：删键会被默认 false 补回（1.
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+// ---------- state.flushStats 的 catch（196-197）：写盘失败返回 false 不抛（1.18.27） ----------
+
+test("flushStats 写盘失败时返回 false 而不是抛出（state.js 196-197）", () => {
+  // 用子进程隔离：把 DSH_HOME 指到临时目录，再把 omnihands 目录换成一个「同名文件」，
+  // mkdirSync 会 ENOTDIR/EEXIST → writeState 抛 → flushStats 的 catch 应吞掉并返回 false。
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "oh-flush-bad-"));
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const stateJs = path.join(root, "lib", "state.js");
+  const p = path.join(home, "probe.mjs");
+  fs.writeFileSync(p, [
+    "import * as s from " + JSON.stringify("file://" + stateJs.replace(/\\/g, "/")) + ";",
+    "import fs from \"node:fs\";",
+    "import path from \"node:path\";",
+    "fs.mkdirSync(path.dirname(s.STATE_DIR), { recursive: true });",
+    "fs.writeFileSync(s.STATE_DIR, \"not-a-dir\");", // 让 mkdirSync 指到的目录变成文件
+    "s.bumpStat(\"probe_bad\");",
+    "let wrote; try { wrote = s.flushStats(); } catch (e) { console.log(\"THREW:\" + e.message); process.exit(2); }",
+    "console.log(\"RESULT=\" + wrote);",
+  ].join("\n"), "utf8");
+  const out = execFileSync(process.execPath, [p], { env: { ...process.env, DSH_HOME: home }, encoding: "utf8", timeout: 20000 });
+  try {
+    assert.match(out, /RESULT=false/, "flushStats 写盘失败应返回 false 而不是抛：" + out);
+    assert.doesNotMatch(out, /THREW:/, "flushStats 不应把异常抛出");
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 test("flushStats 在无 pending 时是空操作（不写盘、不报错）", () => {
   flushStats();
   assert.equal(flushStats(), false);

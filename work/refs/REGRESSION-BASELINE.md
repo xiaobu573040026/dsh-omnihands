@@ -1,10 +1,10 @@
 # 回归基线（每次改动前后必比对）
 
 - 断言日期：2026-12-17
-- 起点版本：1.18.26
+- 起点版本：1.18.27
 
 ## 稳定判据（任一低于基线即回归，必须回退）
-- `npm test`：205/205（fail=0）
+- `npm test`：206/206（fail=0）
 - `test:legacy`：155/155
 - `npm run check`：86 文件全过
 - `test:coverage` 行覆盖率 86.05%、函数覆盖率 82.37%（门禁阈值 行80/函数77）
@@ -54,3 +54,4 @@
 - 1.18.24 基线：202/202、legacy 155/155、行86.99、函数83.96（index.js 剩余分支补测：sessionIdOf catch / VSCODE_OUTPUT.render / resolveBase catch）
 - 1.18.25 基线：203/203、legacy 155/155、行87.11、函数83.96（cards.js 剩余分支补测：paths/files 回退 + 三卡型）
 - 1.18.26 基线：205/205、legacy 155/155、行87.21、函数84.10（cards.js 四个 catch + taintLabel）
+- 1.18.27 基线：206/206、legacy 155/155、行87.23、函数84.10（state.js flushStats catch）

@@ -2109,3 +2109,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：205/205、legacy 155/155；行 87.21 / 函数 84.10 / 分支 68.94（cards.js 96.23 → 99.06、guard.js 100%）；两条证伪（catch 改 rethrow）均 FAIL → 还原 PASS。
 
 **教训**：兜底 catch 是「防 UI 崩」的安全网，它的覆盖度 = 安全网的可靠性。
+
+
+---
+
+## 一百零九、state.js flushStats catch 补测，state.js 覆盖 100%（1.18.27）
+
+**缺口**：state.js 唯一未覆盖行 196-197（flushStats 的 catch）。写盘失败应返回 false 而不是把调用路径打崩。
+
+**修复**：+1 测试（子进程隔离：DSH_HOME 指到临时目录 + STATE_DIR 占成同名文件 → writeState 抛 → flushStats catch 返回 false）。
+
+**验证**：206/206、legacy 155/155；行 87.23 / 函数 84.10 / 分支 68.96；state.js 100%；证伪（catch 改 rethrow）→ FAIL → 还原 PASS。
+
+**教训**：文件覆盖到 100% 的文件（state.js / guard.js / export.js / history.js）是「非功能兜底」已被测过的信号。

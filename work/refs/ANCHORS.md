@@ -181,3 +181,9 @@
 - 关联锚点：A-027, A-029
 - 文件：test/omnihands.test.mjs cards.js 四个 catch 测试；lib/cards.js 140-142 / 173-175 / 197-199 / 209-211
 - 反证条件：若 catch 改成 rethrow 后测试仍 PASS，则测试没打到抛错点。
+### A-031 100% 行覆盖的可达性：state.js（1.18.27）
+- 触发词：state.js 100% / flushStats catch / 文件覆盖 100%
+- 事实：state.js 最后未覆盖行 196-197（flushStats 的 catch）补齐后，state.js 行覆盖 100%。测试用子进程 + DSH_HOME 指向临时目录 + STATE_DIR 占成同名文件制造写盘失败。
+- 关联锚点：A-030, A-027
+- 文件：test/omnihands.test.mjs flushStats 写盘失败测试；lib/state.js 178-198
+- 反证条件：若 catch 改 rethrow 后测试仍 PASS，则该测试没触发写盘失败。

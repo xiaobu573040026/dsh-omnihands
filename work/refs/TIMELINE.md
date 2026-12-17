@@ -30,3 +30,4 @@
 2026-12-17 16:10 [决定] 补测 index.js 剩余分支（sessionIdOf catch / VSCODE_OUTPUT.render / resolveBase catch），两条证伪 FAIL；202/202。
 2026-12-17 16:40 [决定] 补测 cards.js 剩余分支；证伪发现宽松断言被兜底掩盖 → 收紧断言后删回退 FAIL；203/203。
 2026-12-17 17:10 [决定] 补测 cards 四个 catch + taintLabel；两条证伪都 FAIL；205/205；cards.js 99.06、guard.js 100%。
+2026-12-17 17:40 [决定] 补测 state.js flushStats catch；state.js 行覆盖 100%；206/206。

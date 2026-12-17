@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/xiaobu573040026/dsh-omnihands/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-1.18.26-6366f1" />
+  <img alt="version" src="https://img.shields.io/badge/version-1.18.27-6366f1" />
   <img alt="tools" src="https://img.shields.io/badge/tools-37%20local%20%2B%2059%20editor-0ea5e9" />
   <img alt="dsh" src="https://img.shields.io/badge/dsh-0.3.0--rc.2%20tested-22d3ee" />
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22-22c55e" />
@@ -21,7 +21,7 @@
 
 | 🧪 客户端 | 📏 版本 | ✅ 实测到什么程度 |
 |---|---|---|
-| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.3** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **205/205**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
+| DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.3** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **206/206**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.2** | 装载成功；96 个工具定义注册；默认启用 79 个；面板五视图可用；`npm test` **200/200**；`npm run check` 86 个文件；`npm run check:layout` 通过 |
 | DeepSeekRuntime（DSH 桌面端） | **0.3.0-rc.1** | 已对齐该版的 prompt section `name` 硬校验与 preset 包名 `tool-registry-ptc`；面板可用 |
 | Windows 11 | 22631 | 本地手脚全部实测（PowerShell 语法提示、路径、剪贴板、通知） |
@@ -290,7 +290,7 @@ vscode-extension/  VS Code 扩展（0.7.0）
 |---|---|---|
 | 主断言 | `npm test` | **200/200** ✅ |
 | 语法检查 | `npm run check` | 86 个文件 ✅ |
-| 覆盖率门禁 | `npm run test:coverage` | 行 87.21% / 84.10% / 分支 68.94%（阈值 80 / 77，发版 5 关门禁之一）✅ |
+| 覆盖率门禁 | `npm run test:coverage` | 行 87.23% / 84.10% / 分支 68.96%（阈值 80 / 77，发版 5 关门禁之一）✅ |
 | 布局自检 | `npm run check:layout` | PASS ✅（回滚 CSS 会 FAIL，已证伪） |
 | 供应链自审 | `npm run selfcheck` | 0 依赖 / 0 安装脚本 / 0 裸包 import ✅ |
 | 原 OPS 回归 | `npm run test:legacy` | 155/155 ✅ |

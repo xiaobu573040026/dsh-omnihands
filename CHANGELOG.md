@@ -14,6 +14,35 @@
 
 ---
 
+## [1.18.27] — 2026-12-17
+
+### 一句话
+`state.js` 行覆盖到 **100%**：补测 `flushStats` 的 catch（196-197）—— 统计写盘失败必须返回 `false` 而不是抛（用法：`bumpStat` 只进内存，`flushStats` 在 IO 失败时静默）。206/206。
+
+### 缺口
+
+`state.js` 唯一未覆盖行：196-197（`flushStats` 的 catch）。写盘失败（`DSH_HOME` 指向非法位置）时应吞掉异常并返回 `false`，否则统计 IO 错误会把调用路径打崩。
+
+### 修复
+
+- 新增 1 条测试：子进程隔离（`DSH_HOME` 指到临时目录，并把 `STATE_DIR` 占成同名文件 → `mkdirSync` 报 ENOTDIR/EEXIST → `writeState` 抛 → `flushStats` catch 应返回 `false` 且不抛）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **206/206**（205 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 87.23 / 函数 84.10 / 分支 68.96（`state.js` → **100%**）|
+| 证伪：flushStats catch 改 rethrow | FAIL → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.26`；本地 `.tmp-omnihands-test.bak-1.18.26`。
+
+---
+
 ## [1.18.26] — 2026-12-17
 
 ### 一句话
