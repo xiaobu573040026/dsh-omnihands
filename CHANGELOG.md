@@ -14,6 +14,38 @@
 
 ---
 
+## [1.18.20] — 2026-12-17
+
+### 一句话
+补两处：`setVscodeTool` 启用时的 delete 分支（bridge.js 226）与 `tools.register` 抛错 catch（index.js 131-133）。`bridge.js` 95.12、`index.js` 95.40。198/198。
+
+### 缺口
+
+- `bridge.js:226` `setVscodeTool` 启用分支（delete disabledTools[raw]）零覆盖 —— 之前只测过禁用（写 false），没测过启用（删键）；
+- `index.js:131-133` `register` 抛错 catch 零覆盖 —— 宿主 `tools.register` 抛错时不能让整个 apply 崩。
+
+### 修复
+
+- 在 applyOps 测试里补 `setVscodeTool false → true`（断言 disabledTools.get_diagnostics 从 false → undefined，覆盖 delete 分支）；
+- 新增 1 条测试：mock `tools.register` 抛错 → `apply` 不抛（`assert.doesNotThrow`）；
+- 覆盖率：`bridge.js` 94.88 → 95.12、`index.js` 94.87 → 95.40。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 198/198（197 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.87 / 函数 83.53 / 分支 68.27（行↑0.04、分支↑0.18）|
+| 证伪：破坏 delete 分支 + register catch | 2 条测试 FAIL（112/114）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.19`；本地 `.tmp-omnihands-test.bak-1.18.19` 可还原。
+
+---
+
 ## [1.18.19] — 2026-12-17
 
 ### 一句话

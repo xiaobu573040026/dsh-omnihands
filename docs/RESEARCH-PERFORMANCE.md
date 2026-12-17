@@ -2012,3 +2012,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：197/197、legacy 155/155；覆盖率 行 86.83 / 函数 83.53 / 分支 68.09（index.js 93.98→94.87）；证伪（catch 改 throw）→ 2 FAIL（111/113）。
 
 **教训**：容错 catch 也要有测试 —— 它「不出错」时看不出价值，删掉也不会红，直到某次真出错。
+
+
+---
+
+## 一百零二、setVscodeTool 启用 delete 分支 + register 抛错 catch（1.18.20）
+
+**缺口**：bridge.js:226 setVscodeTool 启用（delete）零覆盖；index.js:131-133 register 抛错 catch 零覆盖。
+
+**修复**：applyOps 测试补 setVscodeTool false→true；新增 register 抛错不崩测试。
+
+**验证**：198/198、legacy 155/155；覆盖率 行 86.87 / 函数 83.53 / 分支 68.27（bridge 95.12、index 95.40）；证伪（破坏两处）→ 2 FAIL（112/114）。
+
+**教训**：开关类逻辑要测「开」和「关」两个方向 —— 只测一边会漏掉 delete/写键的差异。

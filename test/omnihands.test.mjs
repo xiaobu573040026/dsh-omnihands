@@ -526,6 +526,15 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- register 抛错（1.18.20：index.js 131-133 catch） ----------
+
+test("register：tools.register 抛错不崩（catch 分支）", async () => {
+  const fakeScoped = { tools: { register: () => { throw new Error("boom"); } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  assert.doesNotThrow(() => apply(ctx, { bridge: fakeBridge }), "register 抛错不应让 apply 崩");
+  await new Promise((r) => setTimeout(r, 20));
+});
 // ---------- 两处容错 catch（1.18.19：路由注册失败不影响其余 / 观测抛错不影响 decision） ----------
 
 test("webServer 注入：某条路由注册抛错不影响其余（catch 分支）", async () => {
@@ -726,6 +735,10 @@ test("applyOps：preset / setVscode / setUi / setWorkspace / setSpawnMode 各 op
     r = await call([{ op: "setSpawnMode", mode: "always" }]);
     assert.equal(r.status, 200);
     assert.equal(state.readState().vscode.spawnMode, "always", "setSpawnMode 应写入 spawnMode");
+    r = await call([{ op: "setVscodeTool", name: "get_diagnostics", enabled: false }]);
+    assert.equal(state.readState().vscode.disabledTools.get_diagnostics, false, "setVscodeTool false 应禁用");
+    r = await call([{ op: "setVscodeTool", name: "get_diagnostics", enabled: true }]);
+    assert.equal(state.readState().vscode.disabledTools.get_diagnostics, undefined, "setVscodeTool true 应删除禁用键（覆盖 delete 分支）");
   } finally {
     state.patchState((d) => {
       d.tools = {}; d.groups = {};

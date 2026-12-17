@@ -139,3 +139,9 @@
 - 关联锚点：A-010
 - 文件：test/omnihands.test.mjs 两条容错测试；lib/index.js:401-404,440-442
 - 反证条件：若 catch 改 throw 测试仍过，则测试无效。
+### A-024 开关类逻辑要测「开」和「关」两个方向（1.18.20）
+- 触发词：setVscodeTool / delete / 启用 / 禁用 / register 抛错
+- 事实：setVscodeTool 只测过禁用（写 false），没测过启用（delete 键）；register 抛错 catch 也零覆盖。1.18.20 补齐。bridge 95.12、index 95.40。
+- 关联锚点：A-018
+- 文件：test/omnihands.test.mjs applyOps 测试 + register 抛错测试；lib/bridge.js:226；lib/index.js:131-133
+- 反证条件：若破坏 delete/ catch 测试仍过，则测试无效。
