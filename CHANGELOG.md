@@ -14,6 +14,46 @@
 
 ---
 
+## [1.18.21] — 2026-12-17
+
+### 一句话
+**重大修复**：`index.js` 在注册 prompt section 后立刻调用 `dispose()` —— 而 `section()` 返回的就是 Cordis disposer，于是「手脚：OmniHands」系统提示词段落**自 1.0.0（2026-12-15）起从未生效**。删除该行后段落恢复。200/200。
+
+### 缺口（证据链）
+
+1. **代码**：`lib/index.js` 注册 `service.section({...})` 后紧接一行 `if (typeof dispose === "function") dispose();`；
+2. **API 语义**：DSH `dsh-system-prompt/src/index.ts` 的 `section()` 返回 `this.layers.effect(...)` 的 disposer（注释「@returns the exact Cordis disposer」）；调用它执行 `registrations.splice(...)` 移除注册；README 也写「调用返回的 disposer …只移除对应注册」；
+3. **运行时证据**：解压本机最新会话（`session-98c90ceb…`，12-17）→ 103 条 `system/message` 中只有 **turn 1–7**（12-12/12-13，1.0.0 之前）含「## 手脚：OmniHands」，其余 97 条不含；CHANGELOG 里「系统提示词段落只留判据」属于 **1.0.0（12-15）**，与消失时间点吻合；
+4. **证真**：新增测试在改前 FAIL（`disposed === 1`）、改后 PASS（`disposed === 0`）。
+
+### 修复
+
+- 删除那行立即 `dispose()`；disposer 保留，只在插件卸载时由 `return () => { dispose(); ... }` 调用；
+- 新增 2 条测试：`section` 注册后 disposer 不得被调用；`systemPrompt` 注入的三处 catch（context 抛错 / disposer 抛错 / inject 抛错）都不崩；
+- 覆盖率：`lib/index.js` 行 95.40 → 96.49、函数 71.61 → 73.08。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 改前新测试 | FAIL（`disposed === 1`，证明 bug）|
+| 改后新测试 | PASS（`disposed === 0`）|
+| `npm test` | 200/200（198 + 2）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.93 / 函数 83.67 / 分支 68.25（行↑0.06、函数↑0.14）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 影响
+
+- 修复后模型在系统提示词里重新看到「## 手脚：OmniHands」段落（ultra_*/vscode_* 的分工判据、动态报数、retirement 通知）；
+- 段落文本本身没改（只是不再被立即撤销）。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.20`；本地 `.tmp-index.bak-1.18.20` 可还原（含那一行 dispose）。
+
+---
+
 ## [1.18.20] — 2026-12-17
 
 ### 一句话

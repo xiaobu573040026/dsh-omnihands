@@ -526,6 +526,43 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- systemPrompt section 不应注册后立刻 dispose（1.18.21：1.0.0 引入的 bug） ----------
+
+test("systemPrompt：section 注册后不得立刻 dispose（否则段落被撤销）", async () => {
+  let disposed = 0;
+  const sections = [];
+  const svc = { section: (s) => { sections.push(s); return () => { disposed += 1; }; }, context: () => () => {} };
+  const scoped = { tools: { register: () => () => {} }, get: (k) => (k === "systemPrompt" ? svc : undefined) };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && (sv.includes("tools") || sv.includes("systemPrompt"))) fn(scoped); }, get: () => undefined, on() {} };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sections.length, 1, "应注册 1 个 prompt section");
+  assert.equal(disposed, 0, "section 的 disposer 不应在注册后立刻被调用（会撤销段落）");
+});
+// ---------- systemPrompt 注入的三处 catch（1.18.21：548-549 / 551-552 / 556-557） ----------
+
+test("systemPrompt 注入：context 抛错 / disposer 抛错 / inject 抛错都不崩", async () => {
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  // A) service.context 抛错 → 548-549 catch
+  const svcA = { section: () => () => {}, context: () => { throw new Error("boom"); } };
+  const scopedA = { tools: { register: () => () => {} }, get: (k) => (k === "systemPrompt" ? svcA : undefined) };
+  const ctxA = { inject(sv, fn) { if (Array.isArray(sv) && (sv.includes("tools") || sv.includes("systemPrompt"))) fn(scopedA); }, get: () => undefined, on() {} };
+  assert.doesNotThrow(() => apply(ctxA, { bridge: fakeBridge }), "context 抛错不应让 apply 崩");
+  // B) disposer 抛错 → 551-552 catch
+  let disposePrompt = null;
+  const svcB = { section: () => () => { throw new Error("dispose boom"); }, context: () => () => { throw new Error("context dispose boom"); } };
+  const scopedB = { tools: { register: () => () => {} }, get: (k) => (k === "systemPrompt" ? svcB : undefined) };
+  const ctxB = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("systemPrompt")) disposePrompt = fn(scopedB); else if (Array.isArray(sv) && sv.includes("tools")) fn(scopedB); }, get: () => undefined, on() {} };
+  assert.doesNotThrow(() => apply(ctxB, { bridge: fakeBridge }));
+  assert.equal(typeof disposePrompt, "function", "systemPrompt inject 应返回清理函数");
+  assert.doesNotThrow(() => disposePrompt(), "清理函数里 disposer 抛错也不能崩");
+  // C) inject("systemPrompt") 抛错 → 556-557 catch
+  const scopedC = { tools: { register: () => () => {} }, get: () => undefined };
+  const ctxC = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("systemPrompt")) throw new Error("inject boom"); if (Array.isArray(sv) && sv.includes("tools")) fn(scopedC); }, get: () => undefined, on() {} };
+  assert.doesNotThrow(() => apply(ctxC, { bridge: fakeBridge }), "inject 抛错不应让 apply 崩");
+  await new Promise((r) => setTimeout(r, 20));
+});
 // ---------- register 抛错（1.18.20：index.js 131-133 catch） ----------
 
 test("register：tools.register 抛错不崩（catch 分支）", async () => {

@@ -24,3 +24,4 @@
 2026-12-17 14:30 [决定] 补 exec GBK 回退测试 → 195/195，exec.js 行 100%；证伪去 GBK 回退 → FAIL。
 2026-12-17 14:40 [决定] 补两处容错 catch 测试 → 197/197，index.js 93.98→94.87；证伪 catch 改 throw → 2 FAIL。
 2026-12-17 14:50 [决定] 补 setVscodeTool delete 分支与 register catch 测试 → 198/198，bridge 95.12 / index 95.40；证伪 2 FAIL。
+2026-12-17 15:00 [决定] 发现并修复：section 注册后立即 dispose → 系统提示词段落自 1.0.0 起未生效（会话记录 turn 1-7 之后消失）；删该行 → 200/200。

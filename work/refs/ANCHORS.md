@@ -145,3 +145,9 @@
 - 关联锚点：A-018
 - 文件：test/omnihands.test.mjs applyOps 测试 + register 抛错测试；lib/bridge.js:226；lib/index.js:131-133
 - 反证条件：若破坏 delete/ catch 测试仍过，则测试无效。
+### A-025 注册型 API 的 disposer 不是「用完就调」（1.18.21）
+- 触发词：section() / disposer / 立即 dispose / 系统提示词段落 / 1.0.0 bug
+- 事实：index.js 注册 service.section() 后立刻 dispose() → 段落被撤销；1.0.0（12-15）起「手脚：OmniHands」段落从未生效（103 条 system/message 只有 turn 1-7 含）。删该行修复。
+- 关联锚点：A-010
+- 文件：lib/index.js systemPrompt 段；test/omnihands.test.mjs section dispose 守卫
+- 反证条件：若删除后段落仍不生效，则还有别的原因（如 admission/retirement）。

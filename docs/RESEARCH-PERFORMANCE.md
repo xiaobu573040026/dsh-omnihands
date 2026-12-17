@@ -2025,3 +2025,20 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：198/198、legacy 155/155；覆盖率 行 86.87 / 函数 83.53 / 分支 68.27（bridge 95.12、index 95.40）；证伪（破坏两处）→ 2 FAIL（112/114）。
 
 **教训**：开关类逻辑要测「开」和「关」两个方向 —— 只测一边会漏掉 delete/写键的差异。
+
+
+---
+
+## 一百零三、重大修复：系统提示词段落自 1.0.0 起从未生效（1.18.21）
+
+**证据链**：
+1. index.js 注册 service.section() 后立刻 `if (typeof dispose === "function") dispose();`；
+2. dsh-system-prompt/src/index.ts：section() 返回 Cordis disposer（@returns the exact Cordis disposer），调用它 registrations.splice 移除注册；
+3. 解压最新会话（12-17）：103 条 system/message 里只有 turn 1-7（1.0.0 之前）含「## 手脚：OmniHands」，其余 97 条不含；CHANGELOG 该段落改动属于 1.0.0（12-15）→ 时间点吻合；
+4. 改前新测试 FAIL（disposed===1）、改后 PASS（disposed===0）。
+
+**修复**：删除立即 dispose；disposer 只在卸载清理函数里调用。+2 测试（section dispose 守卫 + systemPrompt 三处 catch）。
+
+**验证**：200/200、legacy 155/155；覆盖率 行 86.93 / 函数 83.67 / 分支 68.25（index.js 95.40→96.49）。
+
+**教训**：API 返回的 disposer 不是「用完就调」—— 注册型 API 的返回值是给卸载用的。这类 bug 不会让测试红，只会让功能静默失效。
