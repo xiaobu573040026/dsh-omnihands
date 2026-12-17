@@ -200,3 +200,9 @@
 - 关联锚点：A-030, A-032
 - 文件：scripts/bench-concurrency.mjs；docs/RESEARCH-PERFORMANCE.md 第 111 节
 - 反证条件：若换成等待型工具（ultra_http 并发请求）仍测不出加速，则瓶颈判断错误。
+### A-034 throwing getter 是覆盖「兜底 catch」的通用钩子（1.18.30）
+- 触发词：未覆盖 catch / throwing getter / exec.agent / resolveBase 抛错 / 平台分支
+- 事实：`Object.defineProperty(exec, "agent", { get() { throw new Error("boom") } })` 让 `resolveBase` 首行 `exec.agent.session` 就抛 —— 一条测试同时覆盖 199-202（lastBase catch）与 59-60（sessionKeyOf catch）；同一个 exec 走 vscode 工具覆盖 305-306。`Object.defineProperty(process, "platform", { value: "linux", configurable: true })`（finally 还原 descriptor）可覆盖平台分支（39）。
+- 关联锚点：A-030, A-032
+- 文件：test/omnihands.test.mjs（末尾三条）；lib/index.js 39/59-60/199-202/305-306
+- 反证条件：若 throwing getter 在 Node 下不抛（被引擎吞），则覆盖不到 —— 实测 3 条证伪各 FAIL 1，确认有效。

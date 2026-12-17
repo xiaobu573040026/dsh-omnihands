@@ -14,6 +14,48 @@
 
 ---
 
+## [1.18.30] — 2026-12-18
+
+### 一句话
+补测 `index.js` 剩余 4 处未覆盖行（非 win32 shell 提示 39 / sessionKeyOf catch 59-60 / lastBase 写入 catch 199-202 / vscode 工作区分辨 catch 305-306）。`index.js` 行覆盖 **97.54 → 99.12**，全量 210/210。
+
+### 缺口
+
+`index.js` 还剩 4 处零覆盖：
+- `39`：非 win32 时的 shell 语法提示（win32 运行时永远走 36-38）
+- `59-60`：`sessionKeyOf` 的 catch（`exec.agent` 取值抛错）
+- `199-202`：独占路径写 `state.lastBase` 的 `try/catch`
+- `305-306`：`vscode_*` 执行前解析工作区的 `catch`
+
+### 修复
+
+新增 3 条测试：
+- `exec.agent` 是 throwing getter → `resolveBase` 首行就抛：同时覆盖 199-202（lastBase 不写）与 59-60（sessionKey 退 undefined）
+- 同一个 throwing exec 走 `vscode_get_diagnostics` → 覆盖 305-306（解析工作区失败不阻断桥调用）
+- `Object.defineProperty(process, "platform", …)` 临时改成 linux → ultra_sh 的 description 应提示 sh/bash 且不含 PowerShell（覆盖 39），finally 还原
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **210/210**（207 + 3）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 **87.34**（87.25→）/ 函数 **84.25**（84.10→）/ 分支 **69.61**（68.90→）；`index.js` 97.54 → **99.12** |
+| 证伪 ①199-202 catch 改 throw | FAIL 1 → 还原 PASS |
+| 证伪 ②305-306 catch 改 throw | FAIL 1 → 还原 PASS |
+| 证伪 ③59-60 catch 改 throw | FAIL 1 → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 剩余未覆盖
+
+`index.js` 只剩 **115-119**（`new VscodeBridge(...)` 构造）—— 真构造会 `connect()` 起 vsab-cli 子进程并挂住测试（A-032），**已评估不改**。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.29`；本地 `.tmp-omnihands-test.bak-1.18.29`、`.tmp-index.bak-1.18.29`。
+
+---
+
 ## [1.18.29] — 2026-12-17
 
 ### 一句话

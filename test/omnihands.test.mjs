@@ -2024,3 +2024,59 @@ test("vscode 被禁用的组/工具：不触发 setWorkspace、不调用桥执�
     patchState((d) => { if (d.vscode && d.vscode.groups) delete d.vscode.groups.sense; });
   }
 });
+
+// ---------- index.js 剩余未覆盖行（1.18.30）：非 win32 提示 / resolveBase 抛错兜底 ----------
+
+test("index.js：exec.agent 读 session 抛错时，lastBase 写入与 sessionKeyOf 都兜住（199-202 / 59-60）", async () => {
+  const defs = new Map();
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); }, get: () => undefined, on() {} };
+  const fb = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fb });
+  const def = defs.get("ultra_encoding");
+  assert.ok(def, "ultra_encoding 应已注册");
+  assert.equal(def.isConcurrencySafe(), false, "ultra_encoding 应走独占路径（才会写 lastBase）");
+  // exec.agent 是 throwing getter：resolveBase 第一行取 exec.agent.session 时抛 →
+  // 既走 199-202 的 catch（lastBase 不写），也走 sessionKeyOf 的 catch（59-60）。
+  const badExec = { signal: { aborted: false } };
+  Object.defineProperty(badExec, "agent", { get() { throw new Error("boom-agent"); } });
+  const out = await def.execute({ action: "inspect", path: path.join(ROOT, "package.json"), limit: 1, show: 0 }, badExec);
+  assert.ok(out && typeof out === "object", "exec 解析失败不应让 execute 抛错，应返回结构化结果");
+});
+
+test("index.js：vscode 工具解析工作区抛错时兜住（305-306）", async () => {
+  const defs = new Map();
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); }, get: () => undefined, on() {} };
+  const fakeBridge = {
+    tools: [{ name: "get_diagnostics", title: "诊断", description: "d", inputSchema: { type: "object" } }],
+    status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }),
+    callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "connected" }), refreshTools: async () => [],
+  };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setImmediate(r));
+  const tool = defs.get("vscode_get_diagnostics");
+  assert.ok(tool, "vscode_get_diagnostics 应已注册");
+  const badExec = { signal: { aborted: false } };
+  Object.defineProperty(badExec, "agent", { get() { throw new Error("boom-agent"); } });
+  const r = await tool.execute({}, badExec);
+  assert.equal(r.ok, true, "工作区解析失败不应影响 vscode 工具执行：" + JSON.stringify(r).slice(0, 200));
+});
+
+test("index.js：非 win32 时 ultra_sh 的 description 提示 sh/bash 语法（39）", () => {
+  const original = Object.getOwnPropertyDescriptor(process, "platform");
+  const defs = new Map();
+  const scoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(scoped); }, get: () => undefined, on() {} };
+  const fb = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  try {
+    Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+    apply(ctx, { bridge: fb });
+  } finally {
+    Object.defineProperty(process, "platform", original);
+  }
+  const sh = defs.get("ultra_sh");
+  assert.ok(sh, "ultra_sh 应已注册");
+  assert.ok(sh.description.includes("sh/bash"), "非 win32 应提示 sh/bash 语法，实际尾部：" + sh.description.slice(-160));
+  assert.ok(!sh.description.includes("PowerShell"), "非 win32 不应再提示 PowerShell");
+});

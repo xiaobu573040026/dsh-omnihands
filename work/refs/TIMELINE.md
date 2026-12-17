@@ -33,3 +33,4 @@
 2026-12-17 17:40 [决定] 补测 state.js flushStats catch；state.js 行覆盖 100%；206/206。
 2026-12-17 20:20 [决定] 补测 index.js 410-411；发现「不注入 bridge」测试真 connect 挂死 450s → 删该测试；207/207；index.js 97.54。
 2026-12-18 01:05 [决定] 新增 bench:concurrency 并发基线 → 并行结果与串行一致（正确性成立），加速比 0.91–1.04×（吞吐收益不成立）→ 推翻「并行=更快」的默认预期，断言改为不劣化。bench:all 7/7。
+2026-12-18 01:20 [决定] throwing exec.agent getter + defineProperty(process.platform) 覆盖 index.js 39/59-60/199-202/305-306 → 3 条证伪各 FAIL 1 → 还原 PASS；210/210；index.js 99.12；三处 catch 证伪均生效。

@@ -2162,3 +2162,24 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **判据修正**：基线断言从「并行必须更快」改为「结果一致 + 不劣化超过 15%」。前一条判据在本类工具上必然误报。
 
 **下次要测的**：真正能并行的场景是等待型工具（`ultra_http` 网络、`ultra_sh` 子进程），但它们在独占组（有副作用），不能当只读基准用。
+
+
+---
+
+## 一百一十二、index.js 剩余未覆盖行：throwing exec 与 platform 覆盖（1.18.30）
+
+**缺口**：`index.js` 还剩 4 处零覆盖 —— 39（非 win32 shell 提示）、59-60（sessionKeyOf catch）、199-202（lastBase 写入 catch）、305-306（vscode 工作区解析 catch）。
+
+**做法（3 条测试，一个构造覆盖两处）**：
+
+1. **throwing getter**：`Object.defineProperty(exec, "agent", { get() { throw new Error("boom-agent") } })` → `resolveBase` 首行 `exec.agent.session` 就抛 → 199-202 的 catch（不写 lastBase）与 59-60 的 catch（sessionKey 退 undefined）同时被覆盖。
+2. **同一个 throwing exec 走 vscode 工具** → 305-306 的 catch。
+3. **`Object.defineProperty(process, "platform", { value: "linux" })`**（finally 还原）→ 重新 apply → ultra_sh 的 description 应含 "sh/bash" 且不含 "PowerShell"（覆盖 39）。
+
+**结果**：210/210；`index.js` 行覆盖 97.54 → **99.12**；全量行 87.25 → 87.34、函数 84.10 → 84.25、分支 68.90 → 69.61。
+
+**证伪（三处 catch 各改 throw 一次）**：199-202 → FAIL 1；305-306 → FAIL 1；59-60 → FAIL 1；还原后 3/3 PASS。
+
+**剩余**：`index.js` 只剩 115-119（`new VscodeBridge(...)`）—— 真构造会 connect 起子进程挂住测试，A-032 已记，**已评估不改**。
+
+**教训**：throwing getter 是覆盖「兜底 catch」的通用钩子 —— 不必等真实路径报错，注入一个读就抛的属性即可；`process.platform` 也能用 defineProperty 临时替换来覆盖平台分支。
