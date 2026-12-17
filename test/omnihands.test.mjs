@@ -526,6 +526,54 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- /vscode/reconnect、/vscode/refresh 与 vscode 工具快照映射（1.18.16：此前零覆盖） ----------
+
+test("控制面板路由：/vscode/reconnect 与 /vscode/refresh 走 bridge；快照含 vscode 工具", async () => {
+  const { makeRoutes } = await import("../lib/bridge.js");
+  const cat = await import("../lib/catalog.js");
+  const { TOOLS } = await import("../lib/ops/index.js");
+  const state = await import("../lib/state.js");
+  let restarted = 0; let refreshed = 0;
+  const bridge = {
+    tools: [{ name: "get_diagnostics", title: "获取诊断", description: "d", inputSchema: { type: "object" }, group: "sense" }],
+    status: () => ({ state: "connected", toolCount: 1 }),
+    restart: async () => { restarted += 1; return { state: "connected" }; },
+    refreshTools: async () => { refreshed += 1; return []; },
+  };
+  const routes = makeRoutes({
+    bridge, registry: { has: () => false, size: 0 },
+    readState: state.readState, patchState: state.patchState,
+    syncAll: () => {}, syncOpsTools: () => {}, syncVscodeTools: () => {},
+    toolMeta: cat.OPS_TOOL_META, opsGroups: cat.OPS_GROUPS, vscodeGroups: cat.VSCODE_GROUPS, opsTools: TOOLS,
+    statePath: state.STATE_PATH, stateDir: state.STATE_DIR, pluginName: "omnihands", getWorkspace: () => ROOT,
+  });
+  const call = async (suffix, { method = "POST", url = "" } = {}) => {
+    const route = routes.find((r) => r.path.endsWith(suffix));
+    assert.ok(route, "缺路由 " + suffix);
+    let status = null; let out = null;
+    const res = { writeHead: (s) => { status = s; }, end: (s) => { try { out = JSON.parse(s); } catch { out = s; } } };
+    const req = { headers: { host: "127.0.0.1:1", "content-type": "application/json" }, method, url, async *[Symbol.asyncIterator]() { yield Buffer.from("{}"); } };
+    await route.handler(req, res);
+    return { status, out };
+  };
+  // /state 快照应包含 vscode 工具映射（97-108 行）
+  const st = await call("/state", { method: "GET" });
+  assert.equal(st.status, 200);
+  const vs = (st.out.value.surfaces || []).find((s) => s.id === "vscode");
+  assert.ok(vs, "快照应有 vscode surface");
+  const names = vs.groups.flatMap((g) => g.tools.map((x) => x.name));
+  assert.ok(names.includes("vscode_get_diagnostics"), "vscode 工具应映射进快照：" + names.join(","));
+  // /vscode/reconnect
+  const rc = await call("/vscode/reconnect");
+  assert.equal(rc.status, 200);
+  assert.equal(rc.out.value.state, "connected");
+  assert.equal(restarted, 1, "reconnect 应调用 bridge.restart");
+  // /vscode/refresh
+  const rf = await call("/vscode/refresh");
+  assert.equal(rf.status, 200);
+  assert.equal(refreshed, 1, "refresh 应调用 bridge.refreshTools");
+  assert.equal(rf.out.value.state, "connected");
+});
 // ---------- 控制面板路由：/export.md /history /history/clear /taint/reset（1.18.15：此前零覆盖） ----------
 
 test("控制面板路由：export.md 渲染 / history 读清 / taint reset", async () => {

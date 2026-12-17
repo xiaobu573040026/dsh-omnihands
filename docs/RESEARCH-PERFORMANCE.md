@@ -1960,3 +1960,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：192/192、legacy 155/155；覆盖率 行 86.41 / 函数 83.24 / 分支 67.85（bridge.js 85.37→89.51）；证伪（export.md 置空）→ 测试 FAIL（107/108）。
 
 **教训**：路由 handler 也要测 —— 面板每个接口都有一条真实路径，没测的接口坏在用户手里。
+
+
+---
+
+## 九十八、/vscode/reconnect、/vscode/refresh 与 vscode 快照映射（1.18.16）
+
+**缺口**：两个 vscode 路由 handler 零覆盖；snapshot 的 vscode 工具映射（97-108）零覆盖（bridge.tools 一直是空数组）—— 面板「编辑器语义层」分组没被真实数据验证过。
+
+**修复**：一条测试 —— mock bridge.tools 有 get_diagnostics → /state 快照含 vscode_get_diagnostics；reconnect 调 restart；refresh 调 refreshTools。
+
+**验证**：193/193、legacy 155/155；覆盖率 行 86.63 / 函数 83.53 / 分支 67.77（bridge.js 89.51→94.88）；证伪（去掉 refreshTools 调用）→ 测试 FAIL（108/109）。
+
+**教训**：mock 的 bridge.tools 为空 = 面板 vscode 分组永远没被真实验证 —— 测试夹具要给真实形状。

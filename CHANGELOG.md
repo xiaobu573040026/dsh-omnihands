@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.16] — 2026-12-17
+
+### 一句话
+补 `/vscode/reconnect`、`/vscode/refresh` 与 vscode 工具快照映射（97-108）的测试。`lib/bridge.js` 行覆盖 89.51 → **94.88**。193/193。
+
+### 缺口
+
+- `/vscode/reconnect`（314-318）与 `/vscode/refresh`（326-330）两个 handler 零覆盖 —— 面板「重连」「刷新工具」按钮走它们；
+- `snapshot()` 的 vscode 工具映射（97-108）零覆盖（测试里 `bridge.tools` 一直是空数组）—— 面板的「编辑器语义层」分组一直没被真实数据验证过。
+
+### 修复
+
+- 新增 1 条测试：mock `bridge.tools` 有 1 个 `get_diagnostics` → `/state` 快照的 vscode surface 含 `vscode_get_diagnostics`；`/vscode/reconnect` 调 `bridge.restart` 并回 `{state:"connected"}`；`/vscode/refresh` 调 `bridge.refreshTools` 并回 status；
+- 覆盖率：`lib/bridge.js` 行 89.51 → 94.88。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 193/193（192 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 86.63 / 函数 83.53 / 分支 67.77（行↑0.22、函数↑0.29）|
+| 证伪：去掉 `bridge.refreshTools()` 调用 | 该测试 FAIL（108/109）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.15`；本地 `.tmp-omnihands-test.bak-1.18.15` 可还原。
+
+---
+
 ## [1.18.15] — 2026-12-17
 
 ### 一句话

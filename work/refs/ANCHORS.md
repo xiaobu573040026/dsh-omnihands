@@ -115,3 +115,9 @@
 - 关联锚点：A-018
 - 文件：test/omnihands.test.mjs 控制面板路由测试；lib/bridge.js:346-393
 - 反证条件：若 export.md 置空测试仍过，则测试无效。
+### A-020 测试夹具给空数组 = 分组从未被真实验证（1.18.16）
+- 触发词：bridge.tools / 空数组 / 快照映射 / vscode surface
+- 事实：此前所有测试 mock bridge.tools 都是 [] → snapshot 的 vscode 工具映射（97-108）零覆盖。1.18.16 给 1 个 get_diagnostics → /state 快照含 vscode_get_diagnostics；顺带覆盖 reconnect/refresh 路由。bridge.js 行 89.51→94.88。
+- 关联锚点：A-019
+- 文件：test/omnihands.test.mjs vscode 路由测试；lib/bridge.js:97-108,314-330
+- 反证条件：若 bridge.tools 非空时快照仍无工具，则映射坏了。
