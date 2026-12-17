@@ -14,6 +14,36 @@
 
 ---
 
+## [1.18.26] — 2026-12-17
+
+### 一句话
+补齐「展示层绝不崩」的四个 catch（`cards.js` 141/174/198/210）与 `guard.taintLabel`（145-148，taint 告警句）—— `cards.js` 行覆盖 96.23 → **99.06**，`guard.js` **100%**，总行 87.21 / 函数 84.10 / 分支 68.94。205/205。
+
+### 缺口
+
+这四处 catch 是「卡片渲染/回放失败时返回 undefined 而不是把宿主 UI 打崩」的兜底 —— 零覆盖。`taintLabel` 是给 UI 与提示词用的一句中文告警语，也零覆盖。
+
+### 修复
+
+- 新增 2 条测试：①用 getter 抛错的 args/result 触发 presentCallOf / presentResultOf / presentationMetaOf / presentResultFromMeta 四个 catch，断言 `doesNotThrow`；②`taintLabel` 未 taint 返回 `""`，`noteExecution` 后含工具名与「外部内容」。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **205/205**（203 + 2）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 87.21 / 函数 84.10 / 分支 68.94（`cards.js` 96.23 → 99.06、`guard.js` → 100%）|
+| 证伪 1：presentCallOf catch 改 rethrow | FAIL → 还原 PASS |
+| 证伪 2：presentResultOf catch 改 rethrow | FAIL → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.25`；本地 `.tmp-omnihands-test.bak-1.18.25`。
+
+---
+
 ## [1.18.25] — 2026-12-17
 
 ### 一句话

@@ -175,3 +175,9 @@
 - 关联锚点：A-025, A-028
 - 文件：test/omnihands.test.mjs cards.js 剩余分支测试；lib/cards.js 68-70
 - 反证条件：若精确断言下删回退仍不 FAIL，则该回退不是唯一路径。
+### A-030 兜底 catch 的覆盖度 = 安全网的可靠性（1.18.26）
+- 触发词：展示层 catch / 回放崩溃 / presentationMetaOf / presentResultFromMeta / taintLabel
+- 事实：cards.js 四个 catch（141/174/198/210）与 guard.taintLabel（145-148）此前零覆盖；+2 测试后 cards.js 99.06、guard.js 100%。
+- 关联锚点：A-027, A-029
+- 文件：test/omnihands.test.mjs cards.js 四个 catch 测试；lib/cards.js 140-142 / 173-175 / 197-199 / 209-211
+- 反证条件：若 catch 改成 rethrow 后测试仍 PASS，则测试没打到抛错点。

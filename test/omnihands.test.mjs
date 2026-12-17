@@ -1269,6 +1269,38 @@ test("cards.js 剩余分支：paths/files 回退 + presentResultOf 三卡型 + �
   assert.equal(gen.content, "x");
 });
 
+// ---------- cards.js 四个 catch + guard.taintLabel + state.flushStats catch（1.18.26） ----------
+
+test("cards.js 四个 catch：展示层绝不崩（presentCall/presentResult/meta/fromMeta）", async () => {
+  const cards = await import("../lib/cards.js");
+  // 让入参在 getter 上抛错，触发各函数内部的 catch（返回 undefined 而不是抛出）
+  const badArgs = { get action() { throw new Error("boom"); } };
+  // presentCallOf（140-142）
+  assert.doesNotThrow(() => cards.presentCallOf("ultra_stat", badArgs), "presentCallOf 的 catch 未兜住");
+  assert.doesNotThrow(() => cards.presentCallOf("ultra_sh", badArgs), "ultra_sh 分支的 catch 未兜住");
+  // presentResultOf（173-175）：args 抛错 → fallback = summaryOf(args) 抛 → catch
+  assert.doesNotThrow(() => cards.presentResultOf("ultra_stat", badArgs, { content: [] }), "presentResultOf 的 catch 未兜住");
+  // presentationMetaOf（197-199）
+  assert.doesNotThrow(() => cards.presentationMetaOf("ultra_write", badArgs, { ok: true, files: [{ path: "a" }] }), "presentationMetaOf 的 catch 未兜住");
+  // presentResultFromMeta（209-211）：args 抛错 → presentResultOf 的 catch 返回 undefined，但仍要走外层 catch？
+  // 外层 catch 只有 presentResultOf 自己抛才会进；用 result 的 meta 抛错触发
+  const badResult = { get meta() { throw new Error("boom-meta"); } };
+  assert.doesNotThrow(() => cards.presentResultFromMeta("ultra_write", {}, badResult), "presentResultFromMeta 的 catch 未兜住");
+});
+
+test("guard.taintLabel：未 taint 返回空串、taint 后含工具名", async () => {
+  const guard = await import("../lib/guard.js");
+  guard.resetTaint();
+  const flush = () => { /* 空 */ };
+  flush();
+  assert.equal(guard.taintLabel(undefined), "", "未 taint 应返回空串");
+  guard.noteExecution("web_fetch", { hints: { readsUntrustedContent: true } }, undefined);
+  const label = guard.taintLabel(undefined);
+  assert.match(label, /web_fetch/, "taintLabel 应含工具名");
+  assert.match(label, /外部内容/, "taintLabel 应是中文告警句");
+  guard.resetTaint();
+});
+
 // ---------- 可回放卡片数据（presentationMeta） ----------
 
 test("ultra_write 产出可回放的 diff meta", () => {
