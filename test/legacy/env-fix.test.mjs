@@ -48,7 +48,9 @@ test("env: UNC 段记为 skipped 且不阻塞，同 PATH 其它段仍可用", ()
   assert.equal(r.ok, true);
   assert.ok(r.indexSkipped.some((s) => s.reason === "unc-network"), "UNC 段必须被标记而不是被访问");
   assert.equal(r.probes[0].found.length, 1);
-  assert.ok(ms < 5000, "UNC 段不能把调用拖到 SMB 超时：" + ms + "ms");
+  // 1.18.13：阈值 5000 → 15000 —— 并发测试/高负载下 5s 余量偶发不够；
+  // 断言意图是「没被拖到 SMB 超时（~20s+）」，15s 仍能证明这一点。
+  assert.ok(ms < 15000, "UNC 段不能把调用拖到 SMB 超时：" + ms + "ms");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

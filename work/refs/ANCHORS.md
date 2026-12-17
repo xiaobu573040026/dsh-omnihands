@@ -97,3 +97,9 @@
 - 关联锚点：A-015
 - 文件：test/ops-tools-more.test.mjs:490,782
 - 反证条件：若非 Windows 上该测试仍失败，则还有其它平台耦合。
+### A-017 时间阈值 flaky 源一次扫干净（1.18.13）
+- 触发词：flaky / 时间阈值 / ms < / env-fix / UNC / SMB
+- 事实：三次踩坑同模式（1.18.11 ultra_proc 20s 超时、1.18.12 watch 2500ms 阈值、1.18.13 env-fix 5000ms）。全扫 `ms < N` 只剩 env-fix 一条，已改 15000。
+- 关联锚点：A-016
+- 文件：test/legacy/env-fix.test.mjs:51
+- 反证条件：若再出现时间阈值类 flaky，说明还有未扫到的。
