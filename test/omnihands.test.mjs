@@ -526,6 +526,74 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 观测钩子 / 取消 / vscode 限流（1.18.7：此前零覆盖） ----------
+
+test("post-execute 观测钩子：核心工具被记录、ultra_ 不重复记录、原样返回上游 decision", async () => {
+  let listener = null;
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); },
+    get: () => undefined,
+    on(name, fn) { if (name === "tools/post-execute") listener = fn; },
+  };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(typeof listener, "function", "应挂 tools/post-execute");
+  const history = await import("../lib/history.js");
+  const decision = { ok: true };
+  history.clear();
+  try {
+    const out = await listener({ name: "web_fetch", agent: { session: { id: "s1" } } }, { isError: false }, async () => decision);
+    assert.equal(out, decision, "必须原样返回上游 decision（只观测不裁决）");
+    const rec = history.recent(1)[0];
+    assert.ok(rec, "核心工具应被记录");
+    assert.equal(rec.tool, "web_fetch");
+    assert.equal(rec.kind, "core");
+    history.clear();
+    await listener({ name: "ultra_stat", agent: { session: { id: "s1" } } }, {}, async () => decision);
+    assert.equal(history.recent(1).length, 0, "ultra_ 工具不在这里重复记录");
+  } finally { history.clear(); }
+});
+
+test("opsTool：exec.signal 已 aborted → tool-aborted（不执行工具体）", async () => {
+  const defs = new Map();
+  const fakeScoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: () => undefined, on() {} };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("ultra_stat");
+  assert.ok(tool, "ultra_stat 应已注册");
+  const r = await tool.execute({ paths: ["."] }, { signal: { aborted: true } });
+  assert.equal(r.ok, false);
+  assert.equal(r.code, "tool-aborted");
+});
+
+test("vscodeTool 限流分支：超过 limits 返回 rate-limited", async () => {
+  const defs = new Map();
+  const fakeBridge = { tools: [{ name: "get_diagnostics", title: "d", description: "d", inputSchema: { type: "object" } }], status: () => ({ state: "connected" }), connect: async () => ({ state: "connected" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "connected" }), refreshTools: async () => [] };
+  const wd = { get: () => "C:/wa" };
+  const fakeScoped = { tools: { register: (d) => { defs.set(d.name, d); return () => {}; } }, get: () => undefined };
+  const ctx = { inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn(fakeScoped); }, get: (k) => (k === "workingDirectory" ? wd : undefined), on() {} };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  const tool = defs.get("vscode_get_diagnostics");
+  assert.ok(tool, "vscode_get_diagnostics 应已注册");
+  patchState((d) => { d.limits = { read: 1 }; });
+  try {
+    let limited = null;
+    for (let i = 0; i < 3; i++) {
+      const r = await tool.execute({}, { agent: { session: { id: "A" } } });
+      if (r && r.code === "rate-limited") { limited = r; break; }
+    }
+    assert.ok(limited, "limits.read=1 时应出现 rate-limited");
+    assert.ok(limited.retryAfterMs > 0, "rate-limited 应带 retryAfterMs");
+  } finally {
+    patchState((d) => { delete d.limits; });
+  }
+});
 // ---------- history 调用记录（1.18.6：此前 record/recent/stats 无直接测试） ----------
 
 test("history: record/recent/stats 行为 + 满容量后仍返回最新 40 条", async () => {

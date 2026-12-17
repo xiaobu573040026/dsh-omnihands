@@ -1837,3 +1837,16 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 - 全量 178/178、legacy 155/155、覆盖率 行 85.60 / 函数 81.76 / 分支 67.17。
 
 **教训**：单次 bench 数字不可信 —— 对比必须多次取中位，或直接跑大样本微基准；否则「优化」可能只是噪声。
+
+
+---
+
+## 八十九、post-execute 观测钩子 / tool-aborted / vscode 限流补测（1.18.7）
+
+**缺口**：`tools/post-execute` 观测钩子（388-407）零覆盖 —— 它是观测宿主自带工具的唯一入口；opsTool 的 `tool-aborted` 分支与 vscodeTool 的 `rate-limited` 分支也未覆盖。
+
+**修复**：3 条测试 —— 捕获 ctx.on 监听器验证核心工具被 recordCall(kind=core)、ultra_ 不重复记录、原样返回上游 decision；aborted signal → tool-aborted；vscode limits.read=1 → rate-limited。
+
+**验证**：181/181、legacy 155/155；覆盖率 行 85.64 / 函数 81.76 / 分支 67.30（index.js 90.80→91.50）；证伪（两处条件改 if(false)）→ 2 FAIL（95/97）。
+
+**教训**：观测钩子是「静默失效」型缺口 —— 坏掉没有任何报错，只能靠测试钉住「核心工具被记录 + 原样返回 decision」。

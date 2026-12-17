@@ -9,3 +9,4 @@
 2026-12-17 11:55 [决定] 1.18.4 发版首次 sync 遇 POST /git/trees ENOTFOUND → exit 1 → 加 apiRetry 写请求重试 → 重试后 sync exit 0，release 一次过（附件 ECONNRESET 自动重试成功）。
 2026-12-17 12:05 [决定] 给 release.mjs 的 tag/release 请求加重试 → 177/177，证伪旧版守卫 FAIL。
 2026-12-17 12:20 [决定] 性能维度首量：bench 全表 → record 2.66µs 偏高 → 环形缓冲 → 精确微基准 5.04→1.68µs；发现单次 bench 噪声大，改用多次中位。
+2026-12-17 12:30 [决定] 补 post-execute 观测钩子 + tool-aborted + vscode 限流测试 → 181/181，index.js 91.50；证伪两处 if(false) → 2 FAIL。

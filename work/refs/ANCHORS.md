@@ -55,3 +55,9 @@
 - 关联锚点：A-001
 - 文件：work/refs/PERF-BASELINE.md；lib/history.js 环形缓冲
 - 反证条件：若多次运行中位不显著，则该优化无收益。
+### A-010 观测钩子是「静默失效」型缺口（1.18.7）
+- 触发词：post-execute / 观测钩子 / recordCall kind core / tool-aborted / vscode 限流
+- 事实：`tools/post-execute` 观测钩子零覆盖（坏掉没有任何报错）。1.18.7 补测试：核心工具被 recordCall(kind=core)、ultra_ 不重复记录、原样返回上游 decision；opsTool tool-aborted；vscodeTool rate-limited。index.js 行覆盖 90.80→91.50。
+- 关联锚点：A-006
+- 文件：test/omnihands.test.mjs 3 条新测试；lib/index.js:388-407
+- 反证条件：若把条件改 if(false) 测试仍过，则测试无效。

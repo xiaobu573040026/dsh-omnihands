@@ -14,6 +14,41 @@
 
 ---
 
+## [1.18.7] — 2026-12-17
+
+### 一句话
+补三处零覆盖分支的测试：`tools/post-execute` 观测钩子、`opsTool` 的 `tool-aborted`、`vscodeTool` 的 `rate-limited`。`lib/index.js` 行覆盖 90.80 → **91.50**。181/181。
+
+### 缺口
+
+- `lib/index.js:388-407` 的 `tools/post-execute` 观测钩子零覆盖 —— 它是观测宿主自带工具（bash / pwsh / web_fetch / run_code）的唯一入口，坏掉会静默失效；
+- `opsTool` 的 `exec.signal.aborted` 取消分支（181-182）零覆盖；
+- `vscodeTool` 的 `rate-limited` 分支（292-293）零覆盖（1.18.4 只补了 opsTool 侧）。
+
+### 修复
+
+- 新增 3 条测试：
+  - post-execute：捕获 `ctx.on("tools/post-execute")` 监听器 → 核心工具 `web_fetch` 被 `recordCall`（kind=core）、`ultra_` 不重复记录、**原样返回上游 decision**（只观测不裁决）；
+  - `tool-aborted`：`exec.signal.aborted === true` → `ok:false` + `code:"tool-aborted"`；
+  - vscodeTool 限流：`patchState` 设 `limits.read=1` → `vscode_get_diagnostics` 调用出现 `rate-limited`（带 `retryAfterMs`），finally 清掉；
+- 覆盖率：`lib/index.js` 行覆盖 90.80 → 91.50。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 181/181（178 + 3）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.64 / 函数 81.76 / 分支 67.30（行↑0.04、分支↑0.13）|
+| 证伪：同时把两处条件改 `if (false)` | 2 条新测试 FAIL（95/97）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.6`；本地 `.tmp-omnihands-test.bak-1.18.6` 可还原。
+
+---
+
 ## [1.18.6] — 2026-12-17
 
 ### 一句话
