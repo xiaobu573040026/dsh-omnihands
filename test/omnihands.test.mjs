@@ -526,6 +526,15 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 测试健壮性守卫（1.18.1） ----------
+
+test("剪贴板测试的恢复必须在 finally 里（失败也不污染用户剪贴板）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "test", "ops-tools-more.test.mjs"), "utf8");
+  assert.match(src, /\} finally \{\s*\n\s*if \(before\.ok && before\.text\) await clipWrite/,
+    "剪贴板恢复要放 finally —— 断言失败时不能把测试文本留在用户剪贴板里");
+  assert.match(src, /const py = \["python", "python3", "py"\]\.find/,
+    "python 必须先探测（python/python3/py），不能硬编码");
+});
 test("卡片摘要：9 个优先字段命中时行为不变（command）", () => {
   const v = presentCallOf("ultra_stat", { command: "npm test" });
   assert.equal(v.card, "generic");

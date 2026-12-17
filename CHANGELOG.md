@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.1] — 2026-12-17
+
+### 一句话
+
+测试健壮性：剪贴板测试的恢复移进 `finally`（断言失败也不会把测试文本留在用户剪贴板里）；`python` 改成探测（python / python3 / py），缺 python 时只跳过 docx/xlsx 段，不再整条测试误红。172/172。
+
+### 缺口
+
+- `test/ops-tools-more.test.mjs` 的 desk 测试里，恢复剪贴板的 `if (before.ok && before.text) await clipWrite(...)` 写在断言之后、不在 `finally` 里：中间任一断言失败 → 恢复不执行 → 用户剪贴板被 `omnihands-clip-test` 覆盖（真实副作用）；
+- 同文件 docx/xlsx 段硬编码 `execFileSync("python", ...)`：机器上只有 `python3` / `py` 或没有 python 时，整条测试抛错误红，而不是跳过该段。
+
+### 修复
+
+- 剪贴板读写断言包进 `try { ... } finally { if (before.ok && before.text) await clipWrite({ text: before.text }); }`；
+- python 先探测 `["python","python3","py"].find(c => execFileSync(c, ["-c","import sys"]))`，找到才跑 docx/xlsx 段；
+- 新增 1 条结构守卫测试（断言 finally + py 探测存在，防止以后退回原写法）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 172/172（171 + 1 守卫测试）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.15 / 函数 81.30 / 分支 66.64（持平/↑）|
+| 证伪：还原旧测试文件 | 守卫测试 FAIL（87/88）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.0`；本地 `.tmp-tools-more.bak-1.18.0` 可还原。
+
+---
+
 ## [1.18.0] — 2026-12-17
 
 ### 一句话

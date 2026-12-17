@@ -858,15 +858,19 @@ test("desk: sliceChars / 剪贴板往返 / notify 拒绝 / docExtract docx+xlsx+
   assert.equal((await clipWrite({})).ok, false);
   assert.equal((await notify({})).ok, false);
   const before = await clipRead({ limit: 200000 });
-  const w = await clipWrite({ text: "omnihands-clip-test" });
-  assert.equal(w.ok, true, JSON.stringify(w).slice(0, 200));
-  const back = await clipRead({ limit: 200000 });
-  assert.equal(back.ok, true);
-  assert.equal(back.text, "omnihands-clip-test");
-  const cut = await clipRead({ limit: 5 });
-  assert.equal(cut.truncated, true);
-  assert.equal(cut.text.length, 5);
-  if (before.ok && before.text) await clipWrite({ text: before.text });
+  // 1.18.1：恢复必须放 finally —— 中间任一断言失败也不能把测试文本留在用户剪贴板里。
+  try {
+    const w = await clipWrite({ text: "omnihands-clip-test" });
+    assert.equal(w.ok, true, JSON.stringify(w).slice(0, 200));
+    const back = await clipRead({ limit: 200000 });
+    assert.equal(back.ok, true);
+    assert.equal(back.text, "omnihands-clip-test");
+    const cut = await clipRead({ limit: 5 });
+    assert.equal(cut.truncated, true);
+    assert.equal(cut.text.length, 5);
+  } finally {
+    if (before.ok && before.text) await clipWrite({ text: before.text });
+  }
   const d = sub("t20");
   assert.equal((await docExtract({ file: "nope.docx", cwd: d })).ok, false);
   fs.writeFileSync(path.join(d, "a.txt"), "hi");
@@ -874,17 +878,23 @@ test("desk: sliceChars / 剪贴板往返 / notify 拒绝 / docExtract docx+xlsx+
   assert.equal(bad.ok, false);
   assert.match(String(bad.reason), /不支持的扩展名/);
   const { execFileSync } = await import("node:child_process");
-  const docxPath = path.join(d, "a.docx");
-  execFileSync("python", ["-c", "import docx; doc=docx.Document(); doc.add_paragraph('hello-docx'); doc.save(r'" + docxPath + "')"], { stdio: "ignore" });
-  const dx = await docExtract({ file: "a.docx", cwd: d });
-  assert.equal(dx.ok, true, JSON.stringify(dx).slice(0, 200));
-  assert.ok(dx.paragraphs.includes("hello-docx"));
-  assert.equal(typeof dx.bytes, "number");
-  const xlsxPath = path.join(d, "a.xlsx");
-  execFileSync("python", ["-c", "import openpyxl; wb=openpyxl.Workbook(); ws=wb.active; ws.append(['a','b']); wb.save(r'" + xlsxPath + "')"], { stdio: "ignore" });
-  const xl = await docExtract({ file: "a.xlsx", cwd: d });
-  assert.equal(xl.ok, true, JSON.stringify(xl).slice(0, 200));
-  assert.ok(xl.sheets);
+  // 1.18.1：python 探测 —— 机器上只有 python3 / py 或完全没有时不该整条测试误红。
+  const py = ["python", "python3", "py"].find((c) => {
+    try { execFileSync(c, ["-c", "import sys"], { stdio: "ignore" }); return true; } catch { return false; }
+  });
+  if (py) {
+    const docxPath = path.join(d, "a.docx");
+    execFileSync(py, ["-c", "import docx; doc=docx.Document(); doc.add_paragraph('hello-docx'); doc.save(r'" + docxPath + "')"], { stdio: "ignore" });
+    const dx = await docExtract({ file: "a.docx", cwd: d });
+    assert.equal(dx.ok, true, JSON.stringify(dx).slice(0, 200));
+    assert.ok(dx.paragraphs.includes("hello-docx"));
+    assert.equal(typeof dx.bytes, "number");
+    const xlsxPath = path.join(d, "a.xlsx");
+    execFileSync(py, ["-c", "import openpyxl; wb=openpyxl.Workbook(); ws=wb.active; ws.append(['a','b']); wb.save(r'" + xlsxPath + "')"], { stdio: "ignore" });
+    const xl = await docExtract({ file: "a.xlsx", cwd: d });
+    assert.equal(xl.ok, true, JSON.stringify(xl).slice(0, 200));
+    assert.ok(xl.sheets);
+  }
   assert.equal((await ocrImage({ file: "nope.png", cwd: d })).ok, false);
   fs.writeFileSync(path.join(d, "a.png"), Buffer.from("89504e470d0a1a0a", "hex"));
   const ocr = await ocrImage({ file: "a.png", cwd: d });

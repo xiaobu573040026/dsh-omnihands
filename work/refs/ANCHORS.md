@@ -13,3 +13,9 @@
 - 关联锚点：A-001
 - 文件：无（排除结论）
 - 反证条件：若在这些插件源码里找到 textContent / removeChild / display:none 写工具卡片正文，则排除结论作废。
+### A-003 测试里的「恢复现场」必须进 finally（1.18.1）
+- 触发词：测试副作用 / 剪贴板 / finally / 污染用户环境 / 硬编码解释器
+- 事实：`test/ops-tools-more.test.mjs` desk 测试把恢复剪贴板写在断言之后、不在 finally → 中间断言失败时用户剪贴板被测试文本覆盖；同文件硬编码 `python` 导致只有 python3/py 的机器整条测试误红。已修：恢复进 finally、python 先探测，并加结构守卫测试。
+- 关联锚点：A-001
+- 文件：test/ops-tools-more.test.mjs:852 desk 测试；test/omnihands.test.mjs 结构守卫
+- 反证条件：若 restore 仍在 try/finally 之外或 python 仍是字面量，则修复被回退。
