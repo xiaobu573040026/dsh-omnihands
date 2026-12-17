@@ -31,3 +31,4 @@
 2026-12-17 16:40 [决定] 补测 cards.js 剩余分支；证伪发现宽松断言被兜底掩盖 → 收紧断言后删回退 FAIL；203/203。
 2026-12-17 17:10 [决定] 补测 cards 四个 catch + taintLabel；两条证伪都 FAIL；205/205；cards.js 99.06、guard.js 100%。
 2026-12-17 17:40 [决定] 补测 state.js flushStats catch；state.js 行覆盖 100%；206/206。
+2026-12-17 20:20 [决定] 补测 index.js 410-411；发现「不注入 bridge」测试真 connect 挂死 450s → 删该测试；207/207；index.js 97.54。

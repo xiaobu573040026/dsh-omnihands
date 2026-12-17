@@ -187,3 +187,9 @@
 - 关联锚点：A-030, A-027
 - 文件：test/omnihands.test.mjs flushStats 写盘失败测试；lib/state.js 178-198
 - 反证条件：若 catch 改 rethrow 后测试仍 PASS，则该测试没触发写盘失败。
+### A-032 单测不能触发真实 connect（1.18.28）
+- 触发词：VscodeBridge 构造 / connect 挂死 / 测试进程 450s / vsab-cli 子进程
+- 事实：不注入 bridge 调 apply 会走 new VscodeBridge().connect() → 起 vsab-cli 子进程 → 测试进程挂住（单文件 450s 未退）。测试必须注入 mock bridge，或删掉该测试。
+- 关联锚点：A-010, A-028
+- 文件：test/omnihands.test.mjs；lib/vscode/mcp.js 72（spawn 不 unref）
+- 反证条件：若注入 mock bridge 后测试仍挂，则挂因不在 connect。

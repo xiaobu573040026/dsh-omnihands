@@ -628,6 +628,19 @@ test("index.js 剩余分支：sessionIdOf 抛错 / VSCODE_OUTPUT.render 两态 /
   assert.ok(vt2, "应注册到 vscode 工具");
   await assert.doesNotReject(async () => { await vt2.execute({}, {}); }, "resolveBase 抛错不应让 execute 崩");
 });
+// ---------- index.js：不注入 bridge 时 VscodeBridge 构造 + post-execute 挂载失败 catch（1.18.28） ----------
+
+test("index.js：post-execute 挂载失败（on 抛错）时不崩（410-411）", async () => {
+  const entry = await import("../lib/index.js");
+  const fb = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  const ctx = {
+    inject(sv, fn) { if (Array.isArray(sv) && sv.includes("tools")) fn({ tools: { register: () => () => {} }, get: () => undefined }); },
+    get: () => undefined,
+    on: () => { throw new Error("no-post-execute-hook"); },
+  };
+  assert.doesNotThrow(() => entry.apply(ctx, { bridge: fb }), "on(tools/post-execute) 抛错不应让 apply 崩");
+});
+
 // ---------- systemPrompt 注入的三处 catch（1.18.21：548-549 / 551-552 / 556-557） ----------
 
 test("systemPrompt 注入：context 抛错 / disposer 抛错 / inject 抛错都不崩", async () => {

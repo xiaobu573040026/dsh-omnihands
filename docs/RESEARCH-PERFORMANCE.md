@@ -2122,3 +2122,18 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：206/206、legacy 155/155；行 87.23 / 函数 84.10 / 分支 68.96；state.js 100%；证伪（catch 改 rethrow）→ FAIL → 还原 PASS。
 
 **教训**：文件覆盖到 100% 的文件（state.js / guard.js / export.js / history.js）是「非功能兜底」已被测过的信号。
+
+
+---
+
+## 一百一十、index.js 410-411 补测 + 一次测试挂死的教训（1.18.28）
+
+**缺口**：index.js 410-411（tools/post-execute 挂载失败 catch）零覆盖。
+
+**修复**：+1 测试（ctx.on 抛错时 apply 不抛）。
+
+**实测教训**：草稿里的「不注入 bridge → 走 new VscodeBridge 构造」测试会真 bridge.connect() 起 vsab-cli 子进程，测试进程挂住 450s 不退（单文件跑超时）。已删除该测试，只留 mock bridge 的 post-execute 测试。单文件 123 tests 9s 结束。
+
+**验证**：207/207、legacy 155/155；行 87.25 / 函数 84.10 / 分支 68.90（index.js 97.19 → 97.54）；证伪（catch 改 rethrow）FAIL → 还原 PASS。
+
+**教训**：单测不能触发真实 connect —— 一个测试挂死 = 整个门禁无法完成。

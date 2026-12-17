@@ -14,6 +14,36 @@
 
 ---
 
+## [1.18.28] — 2026-12-17
+
+### 一句话
+补测 `index.js` 的 410-411（`tools/post-execute` 挂载失败 catch）—— 宿主没有该接缝时 apply 不该崩。`index.js` 行覆盖 97.19 → **97.54**，总行 87.25 / 函数 84.10 / 分支 68.90。207/207。
+
+### 缺口
+
+`index.js` 410-411（`catch (error) { log("无法挂 tools/post-execute…") }`）零覆盖 —— 宿主没有该接缝或 `ctx.on` 抛错时，apply 应吞掉并继续，而不是把插件装载打挂。
+
+### 修复
+
+- 新增 1 条测试：`ctx.on` 抛错时 `entry.apply(ctx, { bridge: fb })` 不抛；
+- 初始草稿还包含「不注入 bridge → 走 `new VscodeBridge(...)` 构造」的测试，但它会真 `bridge.connect()` 起 vsab-cli 子进程，导致测试进程挂住（实测单文件 450s 未退）—— 已删除该测试，只保留 mock bridge 的 post-execute 测试。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **207/207**（206 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 87.25 / 函数 84.10 / 分支 68.90（`index.js` 97.19 → 97.54）|
+| 证伪：post-execute catch 改 rethrow | FAIL → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.27`；本地 `.tmp-omnihands-test.bak-1.18.27`。
+
+---
+
 ## [1.18.27] — 2026-12-17
 
 ### 一句话
