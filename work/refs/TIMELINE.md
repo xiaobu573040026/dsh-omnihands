@@ -28,3 +28,4 @@
 2026-12-17 15:20 [决定] 1.18.21 发版实测 3 次 ENOTFOUND → release/sync 重试改 5 次 + 指数退避；证伪 attempts=3 守卫 FAIL。
 2026-12-17 15:40 [决定] 补测 bridge.js 剩余分支（415/export 500/open-state-dir），两条证伪均 FAIL；201/201。
 2026-12-17 16:10 [决定] 补测 index.js 剩余分支（sessionIdOf catch / VSCODE_OUTPUT.render / resolveBase catch），两条证伪 FAIL；202/202。
+2026-12-17 16:40 [决定] 补测 cards.js 剩余分支；证伪发现宽松断言被兜底掩盖 → 收紧断言后删回退 FAIL；203/203。

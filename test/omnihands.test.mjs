@@ -1232,6 +1232,43 @@ test("注册进工具表的工具有 presentCall 与 presentResult", async () =>
   assert.ok(typeof diag.presentCall === "function", "vscode 工具没有 presentCall");
 });
 
+// ---------- cards.js 剩余分支：summaryOf 的 paths/files 回退 + presentResultOf 的 terminal/search/read 卡（1.18.25） ----------
+
+test("cards.js 剩余分支：paths/files 回退 + presentResultOf 三卡型 + 空结果回退", () => {
+  // 1) summaryOf：只给 paths[0]（69-70）
+  const v1 = presentCallOf("ultra_stat", { paths: ["C:/w/a.js", "C:/w/b.js"] });
+  assert.ok(v1 && typeof v1.content === "string" && v1.content.length > 0, "paths 回退不得为空");
+  assert.match(v1.content, /^paths C:\/w\/a\.js$/, "应精确为「paths <首个路径>」而非 JSON 数组");
+  // 2) summaryOf：files[0] 对象 / 字符串（74-75）
+  const v2 = presentCallOf("ultra_files", { files: [{ path: "C:/w/b.js" }] });
+  assert.ok(v2 && typeof v2.content === "string", "files 回退不得为空");
+  assert.match(v2.content, /^files C:\/w\/b\.js$/, "files 对象回退应精确");
+  const v3 = presentCallOf("ultra_files", { files: ["C:/w/c.js"] });
+  assert.ok(v3 && typeof v3.content === "string" && v3.content.length > 0, "files 字符串也应有摘要");
+  // 3) presentResultOf：ultra_sh → terminal 卡（157-163）
+  const sh = presentResultOf("ultra_sh", { command: "npm test" }, { content: [{ type: "text", text: "ok" }] });
+  assert.equal(sh.card, "terminal", "ultra_sh 应是 terminal 卡");
+  assert.equal(sh.title, "npm test", "标题应为命令");
+  assert.equal(sh.content, "ok");
+  // 4) 搜索卡（165-167）
+  const g = presentResultOf("ultra_grep", { pattern: "x" }, { content: [{ type: "text", text: "hit" }] });
+  assert.equal(g.card, "search");
+  assert.match(g.title, /grep/);
+  const gl = presentResultOf("ultra_glob", { pattern: "*.js" }, { content: [] });
+  assert.equal(gl.card, "search");
+  assert.ok(typeof gl.content === "string" && gl.content.length > 0, "空结果应有回退摘要");
+  // 5) 读卡（169-171）
+  const f = presentResultOf("ultra_files", { paths: ["a.js"] }, { content: [{ type: "text", text: "body" }] });
+  assert.equal(f.card, "read");
+  assert.equal(f.content, "body");
+  const fn = presentResultOf("ultra_table", { path: "t.csv" }, { content: [{ type: "text", text: "body" }] });
+  assert.equal(fn.card, "read");
+  // 6) 通用卡（172）
+  const gen = presentResultOf("ultra_stat", { path: "a" }, { content: [{ type: "text", text: "x" }] });
+  assert.equal(gen.card, "generic");
+  assert.equal(gen.content, "x");
+});
+
 // ---------- 可回放卡片数据（presentationMeta） ----------
 
 test("ultra_write 产出可回放的 diff meta", () => {

@@ -14,6 +14,37 @@
 
 ---
 
+## [1.18.25] — 2026-12-17
+
+### 一句话
+补齐 `cards.js` 剩余分支：**summaryOf 的 paths/files 回退**（69-70 / 74-75，1.17.55「卡片正文时有时无」修复的核心）与 **`presentResultOf` 的 terminal/search/read 三种卡型**（157-171）—— `cards.js` 行覆盖 95.12 → **96.23**，总行 87.11 / 函数 83.96 / 分支 68.83。203/203。
+
+### 缺口
+
+`cards.js` 未覆盖：69-70（paths[0] 回退）、141-142、158-163（ultra_sh → terminal 卡）、166-167（grep/glob → search 卡）、170-171（files/table → read 卡）、174-175、198-199、210-211。
+
+### 修复
+
+- 新增 1 条测试：paths 回退、files 对象/字符串回退、ultra_sh→terminal、ultra_grep/glob→search、ultra_files/table→read、通用卡；空结果走 fallback；
+- **收紧断言**：用 `/^paths C:\/w\/a\.js$/` 精确匹配，替代宽松的 `/a\.js/` —— 第一次证伪时删掉 paths 回退仍 PASS（因为通用「键名枚举」兜底会输出 `paths ["C:/w/a.js",...]` 的 JSON 数组，宽松正则也能过）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **203/203**（202 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 87.11 / 函数 83.96 / 分支 68.83（`cards.js` 95.12 → 96.23）|
+| 证伪 1：terminal 卡分支改 `ultra_sh_off` | FAIL → 还原 PASS |
+| 证伪 2：删 paths 回退（**收紧断言后**） | FAIL → 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.24`；本地 `.tmp-omnihands-test.bak-1.18.24`。
+
+---
+
 ## [1.18.24] — 2026-12-17
 
 ### 一句话

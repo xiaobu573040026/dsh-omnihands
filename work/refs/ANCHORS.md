@@ -169,3 +169,9 @@
 - 关联锚点：A-010
 - 文件：test/omnihands.test.mjs index.js 剩余分支测试；lib/index.js 80-94
 - 反证条件：若按 name 找后 render 仍返回 JSON，则 vscodeTool 的 output 被覆盖了。
+### A-029 宽松断言会被兜底逻辑掩盖（1.18.25）
+- 触发词：证伪通过 / 断言太松 / 兜底掩盖 / paths 回退 / cards
+- 事实：cards 测试用 `/a\.js/` 匹配，删掉 paths 回退后仍 PASS —— 因为「键名枚举」兜底输出 `paths ["C:/w/a.js",...]` 的 JSON 数组，正则也匹配。收紧为 `/^paths C:\/w\/a\.js$/` 后删回退 → FAIL。
+- 关联锚点：A-025, A-028
+- 文件：test/omnihands.test.mjs cards.js 剩余分支测试；lib/cards.js 68-70
+- 反证条件：若精确断言下删回退仍不 FAIL，则该回退不是唯一路径。
