@@ -4,3 +4,4 @@
 2026-12-17 11:10 [决定] 排除 dsh-cursor-ui / dsh-better-sidebar / dsh-free-search / dsh-toolbox → 均不写卡片正文，范围不扩散。
 2026-12-17 11:20 [决定] 修测试健壮性 → 剪贴板恢复移进 finally（真实副作用：失败时污染用户剪贴板）、python 探测（环境耦合）→ 172/172，证伪旧文件 1 FAIL。
 2026-12-17 11:40 [决定] 补 webServer 路由注册测试 + legacy python 探测 → 173/173，覆盖率行 85.46（↑0.31），证伪两条（只注册5条 FAIL；无python skip）。
+2026-12-17 11:50 [决定] 给 sync.mjs 加瞬时失败重试 → 174/174，证伪旧版守卫 FAIL；发版时顺带实测 sync 成功。

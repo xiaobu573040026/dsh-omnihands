@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.3] — 2026-12-17
+
+### 一句话
+`scripts/sync.mjs` 的瞬时失败重试：读 head/树与 blob 上传遇到 5xx / 超时 / 网络错误会重试，不再一次失败就 exit 2 要手工重跑（v1.18.1 发版时实测遇到）。174/174。
+
+### 缺口
+
+- `scripts/sync.mjs` 的 `api()` 失败只返回 `{status:0}`，读 `head` / `remoteTree` 一旦瞬时失败直接 `exit 2`；
+- blob 上传循环只对 `403 / 429` 限速重试，其他失败（5xx / 超时 / 网络错误）直接 `break` 跳过该文件 → 最后 `shas.size !== local.size` → `exit 2` 让人手工重跑（v1.18.1 发版第一次 sync 就是「新增/更新 blob: 8 / 9」后 exit 2，重跑才成功）。
+
+### 修复
+
+- 新增 `transient(status) = status === 0 || status >= 500`；
+- 新增 `apiGet(p, attempts=3)`：读请求对瞬时失败重试 3 次（800ms 递增退避）；`head` 与 `remoteTree` 改走它；
+- blob 上传：非限速的瞬时失败重试 3 次（1000ms 递增退避）；blob 上传幂等（同内容重复上传只多一个孤立对象）；
+- 新增 1 条结构守卫测试（断言 transient / apiGet / blob 重试分支存在）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 174/174（173 + 1 守卫）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.46 / 函数 81.50 / 分支 66.85（持平）|
+| 证伪：还原旧 sync.mjs | 守卫 FAIL（89/90）→ 还原 PASS |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.2`；本地 `.tmp-sync.bak-1.18.2` 可还原。
+
+---
+
 ## [1.18.2] — 2026-12-17
 
 ### 一句话

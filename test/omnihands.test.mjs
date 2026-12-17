@@ -526,6 +526,14 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- 发版脚本可靠性（1.18.3） ----------
+
+test("sync.mjs：读请求与 blob 上传都有瞬时失败重试", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "sync.mjs"), "utf8");
+  assert.match(src, /const transient = \(status\) => status === 0 \|\| status >= 500/, "缺瞬时失败判定");
+  assert.match(src, /async function apiGet\(/, "读请求要有重试包装 apiGet");
+  assert.match(src, /if \(transient\(r\.status\) && attempt <= 3\)/, "blob 上传的非限速失败也要重试");
+});
 // ---------- webServer 路由注册（1.18.2：补覆盖率） ----------
 
 test("webServer 注入：注册 10 条控制面板路由，dispose 时全部清理", async () => {

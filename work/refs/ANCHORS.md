@@ -25,3 +25,9 @@
 - 关联锚点：A-003
 - 文件：test/omnihands.test.mjs webServer 测试；lib/index.js:413-447
 - 反证条件：若 routes 数 ≠ 10 或 dispose 未全部调用，则该测试应红。
+### A-005 发版脚本瞬时失败重试（1.18.3）
+- 触发词：sync / exit 2 / blob 上传失败 / 瞬时失败 / 发版重跑
+- 事实：sync.mjs 此前读 head/树失败直接 exit 2、blob 上传只对 403/429 重试 → 5xx/超时会跳过该文件后 exit 2。1.18.3 加 transient(status) 判定 + apiGet 读重试 3 次 + blob 非限速重试 3 次。
+- 关联锚点：A-004
+- 文件：scripts/sync.mjs；test/omnihands.test.mjs 守卫
+- 反证条件：若还原旧 sync.mjs 守卫仍过，则重试分支不存在。

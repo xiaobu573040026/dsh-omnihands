@@ -66,7 +66,19 @@ const files = await walk(ROOT);
 const local = new Map();
 for (const rel of files) local.set(rel, await fs.readFile(path.join(ROOT, rel)));
 
-const head = await api("GET", REPO + "/git/ref/heads/main");
+// 1.18.3：读类请求加有限重试 —— 临时 5xx/超时不该让整次同步失败（要手工重跑）。
+const transient = (status) => status === 0 || status >= 500;
+async function apiGet(p, attempts = 3) {
+  let r = null;
+  for (let i = 0; i < attempts; i++) {
+    r = await api("GET", p);
+    if (r.status === 200) return r;
+    if (!transient(r.status)) return r;
+    await sleep(800 * (i + 1));
+  }
+  return r;
+}
+const head = await apiGet(REPO + "/git/ref/heads/main");
 // 读不到 head 就停：拿不到 parent 会建出「无父提交」，而 GitHub 对无父提交的
 // ref 更新会回 422（Update is not a fast forward）—— 之前就是这样静默失败，
 // 结果 tag 和 release 都建在了旧代码上。
@@ -75,7 +87,7 @@ if (head.status !== 200 || !head.body || !head.body.object || !head.body.object.
   process.exit(2);
 }
 const parent = head.body.object.sha;
-const remoteTree = await api("GET", REPO + "/git/trees/" + (parent || "main") + "?recursive=1");
+const remoteTree = await apiGet(REPO + "/git/trees/" + (parent || "main") + "?recursive=1");
 if (remoteTree.status !== 200) { console.error("读远端树失败", remoteTree.status, JSON.stringify(remoteTree.body).slice(0, 200)); process.exit(1); }
 const remote = new Map(remoteTree.body.tree.filter((x) => x.type === "blob").map((x) => [x.path, x.sha]));
 
@@ -104,6 +116,10 @@ for (const item of changed) {
       if (attempt > 8) { console.error("放弃 " + item.rel); break; }
       continue;
     }
+    // 1.18.3：非限速的瞬时失败（5xx / 超时 / 网络错误）也重试 3 次 ——
+    // 之前直接 break 跳过该文件，最后 exit 2 让人手工重跑（v1.18.1 发版时实测遇到）。
+    // blob 上传是幂等的：同内容重复上传只会多一个孤立对象，不影响树。
+    if (transient(r.status) && attempt <= 3) { await sleep(1000 * attempt); continue; }
     console.error("失败 " + item.rel, r.status, JSON.stringify(r.body).slice(0, 120));
     break;
   }
