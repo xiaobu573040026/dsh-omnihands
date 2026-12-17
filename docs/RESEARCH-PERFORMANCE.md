@@ -1756,3 +1756,19 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：172/172、legacy 155/155、覆盖率 行 85.15 / 函数 81.30 / 分支 66.64；证伪（还原旧测试文件）→ 守卫 FAIL（87/88）→ 还原 PASS。
 
 **教训**：测试里任何「恢复现场」都必须在 finally —— 否则测试失败会留下副作用，而副作用比测试红更贵。
+
+
+---
+
+## 八十四、webServer 路由注册补测 + legacy python 探测（1.18.2）
+
+**缺口**：
+- `lib/index.js:413-447` 的 webServer 注入段（makeRoutes → register → dispose）此前零覆盖 —— 注册/清理逻辑改坏不会被发现；
+- `test/legacy/second.test.mjs` docx 测试硬编码 `python`，无解释器的机器整条误红。
+
+**修复**：新增 webServer 注入测试（mock register/effect，断言注册 10 条含 /state /mutate、cleanup 后全部 dispose）；legacy 改探测 python/python3/py，缺失时 t.skip。
+
+**验证**：173/173、legacy 155/155；覆盖率 行 85.46 / 函数 81.50 / 分支 66.85（行↑0.31）；
+证伪 1（只注册 5 条）→ webServer 测试 FAIL（88/89）；证伪 2（清空 PATH）→ docx 测试 skipped fail 0。
+
+**教训**：零覆盖的接线段（注入/注册/清理）是最容易悄悄坏的地方 —— 用 mock 的 register 就能整段测到。

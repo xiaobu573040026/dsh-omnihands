@@ -526,6 +526,35 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- webServer 路由注册（1.18.2：补覆盖率） ----------
+
+test("webServer 注入：注册 10 条控制面板路由，dispose 时全部清理", async () => {
+  const routes = [];
+  const disposed = [];
+  const fakeWebServer = { register(route) { routes.push(route); return () => disposed.push(route.path); } };
+  let cleanup = null;
+  const fakeScoped = {
+    tools: { register: () => () => {} },
+    get: (k) => (k === "webServer" ? fakeWebServer : undefined),
+    effect: (fn) => { cleanup = fn(); return cleanup; },
+  };
+  const ctx = {
+    inject(services, fn) {
+      if (Array.isArray(services) && (services.includes("tools") || services.includes("webServer") || services.includes("systemPrompt"))) fn(fakeScoped);
+    },
+    get: () => undefined,
+    on() {},
+  };
+  const fakeBridge = { tools: [], status: () => ({ state: "idle" }), connect: async () => ({ state: "idle" }), callTool: async () => ({ ok: true }), setWorkspace: async () => "", restart: async () => ({ state: "idle" }), refreshTools: async () => [] };
+  apply(ctx, { bridge: fakeBridge });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(routes.length, 10, "应注册 10 条路由，实际 " + routes.length);
+  assert.ok(routes.some((r) => r.path.endsWith("/state")), "缺 /state");
+  assert.ok(routes.some((r) => r.path.endsWith("/mutate")), "缺 /mutate");
+  assert.equal(typeof cleanup, "function", "effect 应返回清理函数");
+  cleanup();
+  assert.equal(disposed.length, 10, "dispose 应清理 10 条路由");
+});
 // ---------- 测试健壮性守卫（1.18.1） ----------
 
 test("剪贴板测试的恢复必须在 finally 里（失败也不污染用户剪贴板）", () => {

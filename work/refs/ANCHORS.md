@@ -19,3 +19,9 @@
 - 关联锚点：A-001
 - 文件：test/ops-tools-more.test.mjs:852 desk 测试；test/omnihands.test.mjs 结构守卫
 - 反证条件：若 restore 仍在 try/finally 之外或 python 仍是字面量，则修复被回退。
+### A-004 零覆盖的接线段：webServer 注入 / 注册 / dispose（1.18.2）
+- 触发词：覆盖率 / webServer / 路由注册 / dispose / 接线段
+- 事实：`lib/index.js:413-447` 的 ctx.inject(["webServer"]) 段此前零覆盖；mock sctx.effect 与 webServer.register 即可整段测（注册 10 条、cleanup 全部 dispose）。1.18.2 补测后覆盖率 行 85.46 / 函数 81.50 / 分支 66.85。
+- 关联锚点：A-003
+- 文件：test/omnihands.test.mjs webServer 测试；lib/index.js:413-447
+- 反证条件：若 routes 数 ≠ 10 或 dispose 未全部调用，则该测试应红。

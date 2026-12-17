@@ -212,11 +212,19 @@ test("doc: 不存在的文件与不支持的扩展名都返回结构化失败", 
   assert.match(String(un.reason), /不支持|unsupported/);
 });
 
-test("doc: docx 段落可被抽取", async () => {
+test("doc: docx 段落可被抽取", async (t) => {
   setup();
   const docx = path.join(TMP, "d.docx");
   const py = "from docx import Document;import sys;d=Document();d.add_paragraph('第一段');d.add_paragraph('second');d.save(sys.argv[1])";
-  const made = await run("python", ["-X", "utf8", "-c", py, docx], { timeoutMs: 60000 });
+  // 1.18.2：python 探测（python/python3/py）—— 没有解释器时跳过该条，而不是整条测试误红
+  let made = null;
+  for (const cmd of ["python", "python3", "py"]) {
+    const probe = await run(cmd, ["--version"], { timeoutMs: 15000 });
+    if (!probe.ok) continue;
+    made = await run(cmd, ["-X", "utf8", "-c", py, docx], { timeoutMs: 60000 });
+    break;
+  }
+  if (!made) return t.skip("本机没有 python 解释器，跳过 docx 抽取");
   assert.equal(made.ok, true, made.stderr);
   const r = await docExtract({ file: docx });
   assert.equal(r.ok, true, JSON.stringify(r));

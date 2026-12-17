@@ -14,6 +14,39 @@
 
 ---
 
+## [1.18.2] — 2026-12-17
+
+### 一句话
+
+补 `lib/index.js` 的 webServer 路由注册测试（此前 413-447 行零覆盖），并把 legacy 的 docx 测试从硬编码 `python` 改成探测（无解释器时 skip 而不是误红）。173/173。
+
+### 缺口
+
+- `lib/index.js:413-447` 的 `ctx.inject(["webServer"], ...)` 段（makeRoutes → register → dispose 清理）无任何测试覆盖：改坏注册/清理逻辑不会被发现；
+- `test/legacy/second.test.mjs:219` 硬编码 `run("python", ...)`，无 python 解释器的机器上整条 docx 测试误红。
+
+### 修复
+
+- 新增 1 条测试：mock `webServer.register` 与 `sctx.effect`，断言注册 **10 条** 路由（含 /state、/mutate）、`effect` 返回清理函数、cleanup 后 10 条全部 dispose；
+- legacy docx 测试改为探测 `python` / `python3` / `py`，都没有时 `t.skip(...)`（本机有 python 时行为不变，仍 155/155）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | 173/173（172 + 1 新测试）|
+| `npm run test:legacy` | 155/155（skip 0）|
+| 覆盖率 | 行 85.46 / 函数 81.50 / 分支 66.85（行↑0.31、函数↑0.20）|
+| 证伪 1：webServer 只注册 5 条 | webServer 测试 FAIL（88/89）→ 还原 PASS |
+| 证伪 2：清空 PATH 模拟无 python | docx 测试 skipped（fail 0）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.1`；本地 `.tmp-omnihands-test.bak-1.18.1` / `.tmp-legacy-second.bak-1.18.1` 可还原。
+
+---
+
 ## [1.18.1] — 2026-12-17
 
 ### 一句话
