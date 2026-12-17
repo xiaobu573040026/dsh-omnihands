@@ -526,6 +526,15 @@ test("卡片投影绝不抛异常（畸形输入退化成通用卡片）", () =>
 
 // ---------- 卡片摘要兜底（1.17.55：正文时有时无） ----------
 
+// ---------- selfcheck 环境耦合（1.18.9） ----------
+
+test("selfcheck：不硬编码用户路径，profile 缺失时跳过而不是崩", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "selfcheck.mjs"), "utf8");
+  assert.ok(!/SGY666/.test(src), "selfcheck 不应硬编码用户目录（别的机器会崩）");
+  assert.match(src, /process\.env\.DSH_HOME \|\| path\.join\(os\.homedir\(\)/, "profile 路径应从 DSH_HOME / os.homedir() 推导");
+  assert.match(src, /const hasProfile = fs\.existsSync/, "缺 profile 要先判断存在性");
+  assert.match(src, /跳过 profile 相关检查/, "缺 profile 时跳过而不是判失败");
+});
 // ---------- 发版门禁（1.18.8：清单不能被悄悄删项 + 失败路径有返回） ----------
 
 test("preflight：门禁清单含 5 关（删项会被发现）", async () => {

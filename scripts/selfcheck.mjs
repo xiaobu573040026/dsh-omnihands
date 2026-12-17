@@ -1,24 +1,34 @@
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const PROFILE = "C:\\Users\\SGY666\\.dsh\\profiles\\desktop";
+// 1.18.9：不再硬编码用户目录 —— 别的机器/用户名下 readFileSync 会抛错让整个门禁崩。
+// 从 DSH_HOME / os.homedir() 推导；profile 不存在时跳过 profile 相关检查（不是失败）。
+const HOME_DIR = process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
+const PROFILE = path.join(HOME_DIR, "profiles", "desktop");
+const hasProfile = fs.existsSync(path.join(PROFILE, "package.json"));
 const problems = [];
+let bundles = [];
 
-// 1. profile 的 bundles 里有没有本包
-const profilePkg = JSON.parse(fs.readFileSync(path.join(PROFILE, "package.json"), "utf8"));
-const bundles = profilePkg.dsh?.profile?.bundles || [];
-if (!bundles.includes("dsh-omnihands")) problems.push("profile bundles 里没有 dsh-omnihands");
-if (bundles.includes("dsh-ops-ultra")) problems.push("profile bundles 里仍有 dsh-ops-ultra");
-if (bundles.includes("dsh-vsab-bridge")) problems.push("profile bundles 里仍有 dsh-vsab-bridge");
+if (hasProfile) {
+  // 1. profile 的 bundles 里有没有本包
+  const profilePkg = JSON.parse(fs.readFileSync(path.join(PROFILE, "package.json"), "utf8"));
+  bundles = profilePkg.dsh?.profile?.bundles || [];
+  if (!bundles.includes("dsh-omnihands")) problems.push("profile bundles 里没有 dsh-omnihands");
+  if (bundles.includes("dsh-ops-ultra")) problems.push("profile bundles 里仍有 dsh-ops-ultra");
+  if (bundles.includes("dsh-vsab-bridge")) problems.push("profile bundles 里仍有 dsh-vsab-bridge");
 
-// 2. 依赖能解析
-const dep = profilePkg.dependencies?.["dsh-omnihands"];
-if (!dep) problems.push("profile dependencies 里没有 dsh-omnihands");
-const linkDir = path.join(PROFILE, "node_modules", "dsh-omnihands");
-if (!fs.existsSync(path.join(linkDir, "package.json"))) problems.push("node_modules/dsh-omnihands 解析不到 package.json");
+  // 2. 依赖能解析
+  const dep = profilePkg.dependencies?.["dsh-omnihands"];
+  if (!dep) problems.push("profile dependencies 里没有 dsh-omnihands");
+  const linkDir = path.join(PROFILE, "node_modules", "dsh-omnihands");
+  if (!fs.existsSync(path.join(linkDir, "package.json"))) problems.push("node_modules/dsh-omnihands 解析不到 package.json");
+} else {
+  console.log("profile 不存在（" + PROFILE + "）→ 跳过 profile 相关检查（非本机 profile 时正常）");
+}
 
 // 3. bundle patch 能被解析成 insert 行
 const patchText = fs.readFileSync(path.join(ROOT, "cordis.patch.yml"), "utf8");
@@ -49,14 +59,16 @@ if (!fs.existsSync(path.join(ROOT, "lib", "client.js"))) problems.push("lib/clie
 const clientSrc = fs.readFileSync(path.join(ROOT, "lib", "client.js"), "utf8");
 if (clientSrc.includes("__OH_CSS__")) problems.push("client.js 里还有未替换的 CSS 占位符");
 
-// 6. 旧插件配置残留
-const profilePatch = fs.readFileSync(path.join(PROFILE, "cordis.patch.yml"), "utf8");
-if (/^\s+- id: vsab-bridge$/m.test(profilePatch)) problems.push("profile patch 里还有 vsab-bridge 行");
-if (/^\s+- id: ops-ultra$/m.test(profilePatch)) problems.push("profile patch 里还有 ops-ultra 行");
+if (hasProfile) {
+  // 6. 旧插件配置残留
+  const profilePatch = fs.readFileSync(path.join(PROFILE, "cordis.patch.yml"), "utf8");
+  if (/^\s+- id: vsab-bridge$/m.test(profilePatch)) problems.push("profile patch 里还有 vsab-bridge 行");
+  if (/^\s+- id: ops-ultra$/m.test(profilePatch)) problems.push("profile patch 里还有 ops-ultra 行");
 
-// 7. 旧链接是否已摘除
-for (const old of ["dsh-ops-ultra", "dsh-vsab-bridge"]) {
-  if (fs.existsSync(path.join(PROFILE, "node_modules", old))) problems.push("node_modules 里仍有 " + old);
+  // 7. 旧链接是否已摘除
+  for (const old of ["dsh-ops-ultra", "dsh-vsab-bridge"]) {
+    if (fs.existsSync(path.join(PROFILE, "node_modules", old))) problems.push("node_modules 里仍有 " + old);
+  }
 }
 
 
@@ -109,6 +121,6 @@ try {
 }
 
 console.log("inject 顺序:", injected.join(" | "));
-console.log("bundles 数量:", bundles.length, "| 末位:", bundles[bundles.length - 1]);
+if (hasProfile) console.log("bundles 数量:", bundles.length, "| 末位:", bundles[bundles.length - 1]);
 console.log(problems.length === 0 ? "\n自检通过：0 个问题" : "\n自检发现 " + problems.length + " 个问题：\n- " + problems.join("\n- "));
 process.exit(problems.length === 0 ? 0 : 1);

@@ -67,3 +67,9 @@
 - 关联锚点：A-010
 - 文件：scripts/preflight.mjs；test/omnihands.test.mjs 4 条门禁测试
 - 反证条件：若删 selfcheck 后门禁清单测试仍过，则守卫无效。
+### A-012 门禁脚本里的硬编码路径 = 换机器就崩（1.18.9）
+- 触发词：selfcheck / 硬编码路径 / C:\Users\ / profile / 换机器
+- 事实：selfcheck.mjs 写死 C:\Users\SGY666\.dsh\profiles\desktop → 别的机器 readFileSync ENOENT 崩（preflight 第 5 关）。1.18.9 改 DSH_HOME/os.homedir() 推导 + hasProfile 跳过。
+- 关联锚点：A-011
+- 文件：scripts/selfcheck.mjs:7-20
+- 反证条件：若旧版在无该用户路径时仍 exit 0，则缺口不成立。

@@ -14,6 +14,42 @@
 
 ---
 
+## [1.18.9] — 2026-12-17
+
+### 一句话
+`scripts/selfcheck.mjs` 去硬编码：`PROFILE` 从 `DSH_HOME` / `os.homedir()` 推导，profile 不存在时跳过相关检查（不再让整个门禁崩）。186/186。
+
+### 缺口
+
+- `selfcheck.mjs:7` 写死 `PROFILE = "C:\\Users\\SGY666\\.dsh\\profiles\\desktop"` —— 别的机器/用户名下 `readFileSync` 直接 ENOENT 抛错，**整条门禁（preflight 第 5 关）崩**；
+- 这是 preflight 的 5 关之一，等于换台机器发版就过不了门禁。
+
+### 修复
+
+- `HOME_DIR = process.env.DSH_HOME || path.join(os.homedir(), ".dsh")`，`PROFILE = path.join(HOME_DIR, "profiles", "desktop")`；
+- `hasProfile = fs.existsSync(path.join(PROFILE, "package.json"))`：为 false 时跳过 profile 相关检查（bundles / dependencies / 旧 patch / 旧链接），打印一行提示，**不判失败**；
+- `bundles 数量` 行只在 hasProfile 时打印（避免「0 | undefined」）；
+- 新增 1 条结构守卫测试（断言不含硬编码用户目录、用 DSH_HOME/os.homedir、有 hasProfile 跳过）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 本机 selfcheck | 0 个问题（profile 存在，检查照常）|
+| 模拟无 profile（临时 DSH_HOME） | 「profile 不存在 → 跳过 profile 相关检查」+ 自检通过 0 问题 + exit 0 |
+| 证伪 1：旧版把硬编码路径指向不存在用户 | ENOENT 崩，exit 1 |
+| 证伪 2：还原旧 selfcheck | 守卫 FAIL（101/102）→ 还原 PASS |
+| `npm test` | 186/186（185 + 1）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 85.75 / 函数 81.65 / 分支 67.30（持平）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.8`；本地 `.tmp-selfcheck.bak-1.18.8` 可还原。
+
+---
+
 ## [1.18.8] — 2026-12-17
 
 ### 一句话

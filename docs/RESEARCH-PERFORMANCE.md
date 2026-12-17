@@ -1865,3 +1865,17 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **验证**：185/185、legacy 155/155；证伪（删 selfcheck）→ 门禁清单测试 FAIL（98/99）。
 
 **教训**：连「门禁」这种基础设施也要有自己的守卫 —— 否则删一项没人知道，门禁就名存实亡。
+
+
+---
+
+## 九十一、selfcheck 去硬编码：换台机器就崩的门禁（1.18.9）
+
+**缺口**：`scripts/selfcheck.mjs` 第 7 行写死 `C:\Users\SGY666\.dsh\profiles\desktop` —— 别的机器/用户名下 readFileSync 直接 ENOENT，preflight 第 5 关整个崩。
+
+**修复**：PROFILE 从 DSH_HOME / os.homedir() 推导；hasProfile 判断存在性，缺 profile 时跳过 profile 检查（打印提示，不判失败）；bundles 行只在有 profile 时打印。
+
+**验证**：本机 0 问题照常；临时 DSH_HOME 模拟无 profile → 跳过 + 0 问题 + exit 0；
+证伪 1（旧版硬编码路径指向不存在用户）→ ENOENT 崩 exit 1；证伪 2（还原旧 selfcheck）→ 守卫 FAIL（101/102）；全量 186/186、legacy 155/155。
+
+**教训**：门禁脚本里的硬编码路径 = 换机器就失效 —— 路径一律从环境推导，缺失时跳过而不是崩。
