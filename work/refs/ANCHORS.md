@@ -258,3 +258,26 @@
 - 关联锚点：A-032（未清理子线程挂住测试进程）——两条是同一类问题的两个面：连接要么 mock，要么显式清理。
 - 文件：scripts/compat.mjs（probeSeams 的 fakeBridge）
 - 反证条件：若将来 apply 改成懒连接（首次 callTool 才 connect），则装载本身不会再挂——那时这条锚点只对「会触发连接的装载」有效。
+### A-042 替身削太薄会走真实实现——mock 必须覆盖「所有会触发外部副作用的入口」（1.18.35）
+- 触发词：测试全绿但进程不退 / npm test 卡在退出 / vsab-cli 残留 / fake bridge 变薄后变慢
+- 事实：为提覆盖率把 `compat.mjs` 的 `fakeBridge` 从 7 个方法削成 `{tools: []}` 后，`connect`/`status`/`refreshTools` 缺失 → 插件 fallback 到 `new VscodeBridge()` → 真 spawn `vsab-cli` → 子进程持有 IPC，**230/230 全部通过但测试进程永不退出**。恢复完整 no-op 后 77 秒正常退出。
+- 教训：**替身不是越薄越好。薄到缺失时，代码会走真实实现**——那比「多余的 no-op」危险得多。判据：凡会 spawn / connect / 打开 socket / 写磁盘的入口，替身必须提供 no-op。
+- 关联锚点：A-032（未清理子线程）、A-041（装载必须 mock 外部连接）——三条是同一个问题的三个面：外部副作用要么 mock 掉，要么显式清理。
+- 文件：scripts/compat.mjs（fakeBridge）
+- 反证条件：若代码对 bridge 做「能力探测」（typeof bridge.connect === "function" 才调用），则缺失方法会安全跳过——那时这条不适用。
+
+### A-043 Buffer.alloc(0xFFFFFFFF) 会真的申请 4 GiB——构造畸形输入时别用边界值（1.18.35）
+- 触发词：测试挂死 / 机器突然变慢 / Buffer.alloc 分配 / 畸形头部构造
+- 事实：为覆盖「headerSize 非法」分支，我在测试里写了 `buf.writeUInt32LE(0xFFFFFFFF, 12)`，随后 `Buffer.alloc(headerSize)` **真的去申请 4 GiB**——测试挂死十数分钟，整机内存被拖垮（后续 npm test 全部超时，我还误判为「测试变慢」）。
+- 改法：声明 1 MiB（文件只有 16 字节）也能走到同一条「解析失败」分支。**构造畸形输入时，用「明显超出实际数据」的小值，不用类型边界值。**
+- 关联锚点：A-040（asar 对齐）、A-044（管道缓冲假挂住）
+- 文件：test/omnihands.test.mjs（compat：detectDshVersion 对畸形 asar 不抛）
+- 反证条件：若被测代码在 alloc 前先校验 headerSize 上限，则边界值不会触发大分配——那时这条不适用。
+
+### A-044 `| Select-String` 会憋住输出，造成「假挂住」（1.18.35）
+- 触发词：测试看起来卡住 / 无输出 / promoted 后台 / 重复提交同一命令
+- 事实：`npm test 2>&1 | Select-String -Pattern "ℹ pass"` 在测试结束前**不输出任何东西**（缓冲区），于是我把「正在正常跑」误判为「卡死」，**重复提交了三个 `npm test`** 互相抢 CPU，把 77 秒的活拖成十几分钟。
+- 改法：长跑命令用 `*> 文件` 落盘（PowerShell 写 UTF-16LE，读时 `.toString("utf16le")`），配 `run_in_background` + `job_output`；判断「真卡」的判据是**文件字节数 30 秒零增长**，不是「我没看到输出」。
+- 关联锚点：A-043（4GiB 分配导致的真慢）——两者叠加时极难分辨，先看字节增长再看进程 CPU。
+- 文件：work/tmp/*.txt 落盘日志
+- 反证条件：若命令本身用 `Tee-Object` 或 `--test-reporter` 实时刷新，管道不会憋住——那时这条不适用。

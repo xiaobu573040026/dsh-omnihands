@@ -2315,3 +2315,151 @@ test("regex-core.scanFiles：批量扫描主体（worker 的逻辑核心，主�
   assert.equal(zero.hits.length, 3);
   assert.equal(zero.truncated, true);
 });
+
+// ---------- DSH 客户端兼容检测（1.18.35）：新门禁自己也要有测试 ----------
+// 为什么必须测：compat 是第 6 关门禁。如果它自己坏了（asar 对齐算错、KNOWN 表被清空、
+// 接缝探测退化成恒真），门禁会静默通过 —— 这正是 A-030「兜底覆盖度=安全网可靠性」的同类。
+
+test("compat：asar 头按 4 字节对齐（不对齐会读进上个文件，A-040）", async () => {
+  const { detectDshVersion } = await import("../scripts/compat.mjs");
+  const fsMod = await import("node:fs");
+  // 关键区分：**「本机没装客户端」与「装了但读不出来」不能走同一个断言**。
+  // 否则对齐算错时 detectDshVersion 返回 ok:false，测试会当成环境缺失而放行
+  // （第一次跑证伪就是这么漏的）。
+  const asarExists = fsMod.default.existsSync("C:/Users/SGY666/AppData/Local/Programs/DeepSeek Harness/resources/app.asar");
+  const r = detectDshVersion();
+  if (!r.ok) {
+    if (asarExists) {
+      assert.fail("本机存在 app.asar 但解析失败，说明解析逻辑坏了：" + JSON.stringify(r.notes));
+    }
+    // 确实没装客户端：不误报为失败，但必须明确说「无法检测」
+    assert.equal(r.ok, false);
+    assert.ok(Array.isArray(r.notes) && r.notes.length > 0, "找不到时必须带回原因");
+    return;
+  }
+  // 能读出来就说明对齐正确；版本形状必须是 semver-ish（rc.N 后缀允许）
+  assert.match(String(r.version), /^\d+\.\d+\.\d+(-[\w.]+)?$/, "版本形状异常：" + r.version);
+  assert.ok(String(r.name).startsWith("@deepseek-ai/"), "包名异常：" + r.name);
+  assert.ok(r.asar && r.asar.endsWith("app.asar"));
+});
+
+test("compat：全部候选都找不到时返回 ok:false，不抛异常", async () => {
+  const { detectDshVersion } = await import("../scripts/compat.mjs");
+  const r = detectDshVersion(["C:/nonexistent-a/app.asar", "/nonexistent-b/app.asar"]);
+  assert.equal(r.ok, false, "找不到时不应报 ok:true");
+  assert.equal(r.asar, null);
+  assert.ok(String(r.reason).includes("找不到"), "应说明找不到：" + r.reason);
+  assert.equal(r.notes.length, 2, "每个候选都应留下一条原因");
+});
+
+test("compat：KNOWN 适配表非空且含当前实测版本 rc.4（登记表不能空）", async () => {
+  const { KNOWN } = await import("../scripts/compat.mjs");
+  const keys = Object.keys(KNOWN);
+  assert.ok(keys.length >= 1, "KNOWN 不能是空表（空表会让所有版本都报警）");
+  assert.ok(keys.includes("0.3.0-rc.4"), "本轮实测的 rc.4 必须在表里：[" + keys.join(", ") + "]");
+  for (const k of keys) assert.ok(String(KNOWN[k]).length > 0, "适配记录不能为空串：" + k);
+});
+
+test("compat：probeSeams 的 7 个接缝全部可用（且不真连外部，不挂住进程）", async () => {
+  const { probeSeams } = await import("../scripts/compat.mjs");
+  const t0 = Date.now();
+  const seams = await probeSeams();
+  const ms = Date.now() - t0;
+  assert.equal(seams.length, 8, "接缝数应为 8（7 个宿主接缝 + 1 个 bridge 替身自检），实际 " + seams.length);
+  const bad = seams.filter((s) => !s.ok).map((s) => s.name + ":" + s.detail);
+  assert.equal(bad.length, 0, "接缝不可用：" + bad.join(" | "));
+  // fake bridge 生效的判据：装载本身要快（真连 VS Code 会起子进程，秒级甚至挂住）
+  assert.ok(ms < 20000, "probeSeams 不应真连外部，实际 " + ms + "ms（A-041）");
+  const names = seams.map((s) => s.name);
+  for (const must of ["tools.register 接缝", "systemPrompt.section 接缝", "tools/post-execute 接缝", "webServer 路由接缝"]) {
+    assert.ok(names.includes(must), "缺接缝：" + must);
+  }
+});
+
+test("compat：main() 返回结构化结果（退出码交给 CLI 守卫，便于测试）", async () => {
+  const { main } = await import("../scripts/compat.mjs");
+  const r = await main();
+  assert.equal(typeof r.ok, "boolean", "main 应返回 ok");
+  assert.equal(r.failed, 0, "本机接缝应全过：" + JSON.stringify(r.seams.filter(s=>!s.ok)));
+  assert.equal(r.seams.length, 8);
+  assert.ok(r.ver && typeof r.ver.ok === "boolean");
+});
+
+// CLI 路径必须单独测：main() 返回结果、守卫决定退出码 —— 这是「门禁真的能跑」的唯一证明。
+// 起子进程在这里是合理的（compat 自身 3 秒结束、用 fake bridge 不连外部），与 preflight 的 CLI 测试同模式。
+test("compat CLI：直接运行 exit 0，且输出含客户端版本与「兼容检测通过」", () => {
+  const out = execFileSync(process.execPath, ["scripts/compat.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 90000 });
+  assert.match(out, /DSH 客户端兼容检测/, "缺标题");
+  assert.match(out, /兼容检测通过：\d+ 个接缝全部可用/, "缺通过结论：\n" + out.slice(0, 400));
+  // 有客户端时必须打出真实版本号（这也是 asar 解析在 CLI 路径下可用的证据）
+  if (/客户端: @deepseek-ai/.test(out)) {
+    assert.match(out, /客户端: @deepseek-ai\/\S+ \d+\.\d+\.\d+/, "版本行格式异常");
+  }
+});
+
+// 这三条覆盖的是「环境分支」：本机跑不到，但坏了会让门禁误判 —— 必须能测。
+test("compat：pickRawFs 在 Electron 下优先 original-fs，缺失时回退普通 fs", async () => {
+  const { pickRawFs } = await import("../scripts/compat.mjs");
+  const fakeOriginal = { tag: "original" };
+  const fakeFs = { tag: "plain" };
+  // 非 Electron：直接给普通 fs
+  const plain = pickRawFs({}, () => { throw new Error("不应被调用"); });
+  assert.ok(plain && typeof plain.openSync === "function", "非 Electron 应直接给普通 fs");
+  // Electron + original-fs 可用
+  const got = pickRawFs({ electron: "44.0.0" }, () => fakeOriginal);
+  assert.equal(got, fakeOriginal, "Electron 下应优先 original-fs");
+  // Electron + original-fs 抛错（老版本）：回退普通 fs，不抛
+  const fallback = pickRawFs({ electron: "30.0.0" }, () => { throw new Error("no module"); });
+  assert.ok(fallback && typeof fallback.openSync === "function", "应回退到可用 fs，实际：" + String(fallback));
+});
+
+test("compat：readDshPkg 对缺 package.json 的 header 返回 null（不抛）", async () => {
+  const { readDshPkg } = await import("../scripts/compat.mjs");
+  assert.equal(readDshPkg("/tmp/x.asar", null, 0), null);
+  assert.equal(readDshPkg("/tmp/x.asar", {}, 0), null);
+  assert.equal(readDshPkg("/tmp/x.asar", { files: {} }, 0), null);
+  assert.equal(readDshPkg("/tmp/x.asar", { files: { dsh: {} } }, 0), null, "dsh 无 files 时应返回 null");
+  assert.equal(readDshPkg("/tmp/x.asar", { files: { dsh: { files: {} } } }, 0), null, "缺 package.json 条目应返回 null");
+});
+
+test("compat：main 注入「检测不到版本」时仍能返回结果（覆盖未检测到分支）", async () => {
+  const { main } = await import("../scripts/compat.mjs");
+  const r = await main({
+    detect: () => ({ ok: false, asar: null, reason: "测试注入：找不到", notes: ["fake"] }),
+    probe: async () => [{ name: "假接缝", ok: true, detail: "注入" }],
+  });
+  assert.equal(r.ok, true, "接缝全过时不应因版本缺失而失败");
+  assert.equal(r.ver.ok, false);
+  assert.equal(r.seams.length, 1);
+});
+
+test("compat：pickRawFs 不传 loader 时走默认 require，缺 original-fs 就回退（覆盖默认分支）", async () => {
+  const { pickRawFs } = await import("../scripts/compat.mjs");
+  // 不传 loadOriginalFs → 走 (m) => createRequire(...)(m)；系统 node 里没有 original-fs → 抛 → 回退
+  const got = pickRawFs({ electron: "44.0.0" });
+  assert.ok(got && typeof got.openSync === "function", "应回退到可用 fs，实际：" + String(got));
+});
+
+test("compat：detectDshVersion 对畸形 asar 不抛，且清理 fd（覆盖 catch 清理分支）", async () => {
+  const { detectDshVersion } = await import("../scripts/compat.mjs");
+  const fsMod = await import("node:fs");
+  const osMod = await import("node:os");
+  const pathMod = await import("node:path");
+  const dir = fsMod.default.mkdtempSync(pathMod.default.join(osMod.default.tmpdir(), "oh-bad-asar-"));
+  const bad = pathMod.default.join(dir, "bad.asar");
+  try {
+    // 16 字节头 + headerSize 声明得比文件实际大得多（1 MiB，而文件只有 16 字节）。
+    // 不要用 0xFFFFFFFF —— Buffer.alloc(4GiB) 会真的去分配内存，把测试拖死（实测踩过一次）。
+    // 这里 readSync 读不满 → JSON.parse 抛 → 走 catch，验证「畸形 asar 不抛给调用方」。
+    const buf = Buffer.alloc(16);
+    buf.writeUInt32LE(1024 * 1024, 12);
+    fsMod.default.writeFileSync(bad, buf);
+    const r = detectDshVersion([bad]);
+    assert.equal(r.ok, false, "畸形 asar 不应报 ok:true");
+    assert.equal(r.asar, null);
+    assert.equal(r.notes.length, 1, "应留下一条原因");
+    assert.ok(String(r.notes[0]).includes("bad.asar"), "原因里应点名是哪个文件：" + r.notes[0]);
+  } finally {
+    try { fsMod.default.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});

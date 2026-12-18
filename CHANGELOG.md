@@ -14,6 +14,74 @@
 
 ---
 
+## [1.18.35] — 2026-12-19
+
+### 一句话
+上一轮新加的第 6 关门禁（compat）**自己没有任何测试** —— 一个坏掉的门禁会静默放行。本轮给它补 11 条测试、把 `main()` 改成可测的结果生产者，并顺手测出插件的**真实宿主 API 依赖面**。230/230，三项覆盖率全部回到基线之上。
+
+### 为什么必须做
+门禁是安全网，安全网自己坏了不会报警。compat 里两处逻辑一旦写错就会**静默通过**：
+- `asar` header 的 4 字节对齐（写错 → 读不到版本 → 被当成「本机没装客户端」而放行）
+- `KNOWN` 适配表被清空（写错 → 所有版本都不报警）
+
+### 改了什么
+
+| 🧾 文件 | 改动 |
+|---|---|
+| `scripts/compat.mjs` | 导出 `detectDshVersion` / `probeSeams` / `KNOWN` / `pickRawFs` / `readDshPkg` / `main`；`main()` 改为**返回结果**、退出码交给 CLI 守卫（与 preflight 同模式）；`detectDshVersion(candidates)` 支持注入候选路径；新增 **bridge 替身自检** 与 **API 依赖面输出** |
+| `test/omnihands.test.mjs` | 新增 11 条 compat 测试 |
+
+### 新增：API 依赖面（每次跑门禁都打印）
+
+`npm run compat` 现在除了 8 个接缝，还会打印插件**实际调用**的宿主 API：
+
+```
+宿主 API 依赖面（本轮实测调用次数）：
+  on:tools/post-execute × 1
+  scoped.effect × 1
+  scoped.get × 11
+  scoped.inject × 3
+  systemPrompt.section × 1
+  tools.register × 37
+  webServer.register × 10
+```
+
+用处：下次客户端升级时，直接看这张表**有没有变**——「插件用到的接缝」比「接缝是否存在」更能说明兼容性。顺带测出：插件用的是 `webServer.register`，不是 `addRoute` / `route`（此前 fake 里三种都实现，属猜测）。
+
+### 三个把测试拖死的坑（都写进锚点）
+
+1. **4 GiB 的 Buffer.alloc 会真的去申请内存**。构造畸形 asar 时我写了 `headerSize = 0xFFFFFFFF`，`Buffer.alloc` 直接申请 4 GiB → 测试挂死、机器内存被拖垮。改声明 1 MiB（文件只有 16 字节）同样能走到「解析失败」分支（A-043）。
+2. **替身削太薄会走真实实现**。为提覆盖率把 `fakeBridge` 削成 `{tools: []}` 后，`connect` / `status` / `refreshTools` 缺失 → 代码 fallback 到 `new VscodeBridge()` → 真 spawn `vsab-cli` → 子进程持有 IPC，**测试全绿但进程永不退出**（230/230 卡在退出，77 秒后才由 force-exit 收场）。教训：替身必须覆盖**所有会触发外部副作用的入口**（A-042）。
+3. **管道缓冲会造成「假挂住」**。`... | Select-String` 会把输出憋在缓冲区，看不到进度就以为卡死，于是我重复提交三个 `npm test` 互相抢 CPU。改为 `*> 文件` 落盘 + 后台 job 读，进度与真实状态才可见（A-044）。
+
+### 证伪（三处全部能抓到）
+
+| 注入的错误 | 结果 |
+|---|---|
+| 去掉 `Math.ceil(headerSize/4)*4` 对齐 | **FAIL**：`本机存在 app.asar 但解析失败，说明解析逻辑坏了` |
+| 删掉 `KNOWN` 里的 `rc.4` | **FAIL**：`本轮实测的 rc.4 必须在表里` |
+| 把「找不到」改成抛异常 | **FAIL**：`找不到时不应报 ok:true` |
+
+第一版的对齐证伪**没抓住**——因为测试把「读不出」和「没装」混成一个断言。改成先查 asar 是否存在、存在就必须 `ok:true` 之后才抓得住。这条本身成了测试设计教训。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **230/230**（+11）|
+| `npm run test:legacy` | 155/155 |
+| `npm run compat` | **8 个接缝全过** + 依赖面输出 |
+| 覆盖率 | 行 **87.98**（基线 87.74）／分支 **70.01**（69.87）／函数 **84.35**（84.34）|
+| `compat.mjs` 自身 | 行 **99.10** / 分支 72.06 / 函数 **84.62** |
+| 门禁 | **6 关全过 exit 0** |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.34`。
+本地：`.tmp-compat.bak-1.18.34`（compat.mjs 原版）、`.tmp-omnihands-test.bak-1.18.34`（测试原版）。
+
+---
+
 ## [1.18.34] — 2026-12-19
 
 ### 一句话
