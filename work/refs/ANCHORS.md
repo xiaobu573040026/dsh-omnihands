@@ -297,3 +297,18 @@
 - 关联锚点：A-045（判据要抽成可 import 的纯模块）
 - 文件：scripts/release.mjs（步骤 4）、scripts/release-check.mjs
 - 反证条件：若 GitHub 的 assets 接口在「上传成功」后仍长期返回 state != uploaded（异步处理），这条会造成误报为不完整——实测上传后立即回读即为 uploaded。
+### A-047 Windows 上跑 npm 必须绕开 .cmd——直接 execFileSync("npm.cmd") 是 EINVAL（1.18.37）
+- 触发词：DEP0190 / shell 选项 / execFileSync npm / EINVAL .cmd / 门禁在别的机器跑不起来
+- 事实（Windows 11 / Node 24 实测）：`execFileSync("npm.cmd", [...])` → **EINVAL**；`execFileSync("npm", [...])` → **ENOENT**；`execFileSync("npm", [...], {shell:true})` → 可用但告警 DEP0190；`execFileSync(process.execPath, ["<nodejs>/node_modules/npm/bin/npm-cli.js", ...])` → **可用且无告警**。
+- 用法：`scripts/npm-run.mjs` 的 `npmCommand()` 返回 `{file, prefixArgs, shell}`；有 npm-cli.js 走免 shell，没有则**回退 shell:true**（宁可告警，不能让门禁跑不起来）。
+- 关联锚点：A-045（脚本要可 import）——都属「运行时环境差异要显式建模」。
+- 文件：scripts/npm-run.mjs、scripts/preflight.mjs、scripts/release.mjs
+- 反证条件：若 Node 未来允许直接 exec .cmd（去掉 EINVAL 限制），则不需要这套绕行——那时这条可简化。
+
+### A-048 源码守卫要剥掉注释再匹配，否则被自己的说明文字误报（1.18.37）
+- 触发词：守卫测试误报 / doesNotMatch 失败但代码明明没改 / 注释里提到坏写法
+- 事实：写「不得再出现 `shell: true`」的守卫时直接 `assert.doesNotMatch(src, /shell:\s*true/)`，结果**注释里那句「回退 shell: true」把自己扫中了**，测试立刻红。改成先 `l.replace(/\/\/.*$/, "")` 逐行剥注释再匹配。
+- 判据：**守卫扫代码，不扫散文**。注释里出现"坏写法"的字面是正常的（那正是解释为什么不能这么写的地方）。
+- 关联锚点：A-047
+- 文件：test/omnihands.test.mjs（npm-run 源码守卫）
+- 反证条件：若注释里刻意不写坏写法字面（改用代号），则无需剥注释——但那是迁就测试，不如修测试。

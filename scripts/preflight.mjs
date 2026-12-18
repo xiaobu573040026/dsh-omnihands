@@ -6,6 +6,7 @@
 //
 // 逃生口：node scripts/preflight.mjs --skip ／ release.mjs --skip-tests
 import { execFileSync } from "node:child_process";
+import { npmCommand } from "./npm-run.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,8 +22,11 @@ export function runGate({ cwd = ROOT, scripts = DEFAULT_GATE_SCRIPTS, log = cons
     let stdout = "";
     let stderr = "";
     try {
-      stdout = execFileSync("npm", ["run", script, "--silent"], {
-        cwd, encoding: "utf8", timeout: 600000, shell: true, stdio: ["ignore", "pipe", "pipe"],
+      // 免 shell 跑 npm（走 npm-cli.js），否则 Node 22+ 会告警 DEP0190。
+      // 助手在候选路径缺失时自动回退 shell: true —— 门禁绝不能因环境差异跑不起来。
+      const npmCmd = npmCommand();
+      stdout = execFileSync(npmCmd.file, [...npmCmd.prefixArgs, "run", script, "--silent"], {
+        cwd, encoding: "utf8", timeout: 600000, shell: npmCmd.shell, stdio: ["ignore", "pipe", "pipe"],
       });
     } catch (e) {
       stdout = String((e && e.stdout) || "");

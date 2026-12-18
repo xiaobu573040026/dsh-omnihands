@@ -14,6 +14,53 @@
 
 ---
 
+## [1.18.37] — 2026-12-19
+
+### 一句话
+1.18.36 发版日志里冒出一条 `DEP0190`：`execFileSync(shell: true)` + args 数组（参数未转义 = 注入面，未来 Node 会移除）。这是发版/门禁两条关键路径上的隐患，本轮结构性消除。234/234，三项覆盖率继续上升。
+
+### 为什么不能简单去掉 shell: true
+
+实测（Windows 11 / Node 24）：
+
+| 调用方式 | 结果 |
+|---|---|
+| `execFileSync("npm.cmd", ["--version"])` | **EINVAL**（Node 拒绝直接 exec .cmd）|
+| `execFileSync("npm", ["--version"])` | **ENOENT** |
+| `execFileSync("npm", [...], { shell: true })` | 11.13.0（但告警 DEP0190）|
+| `execFileSync(process.execPath, ["…/npm-cli.js", "--version"])` | **11.13.0，无告警** |
+
+所以 `shell: true` 在 Windows 上是**必需**的——除非绕开 `.cmd` 包装，直接用 node 跑 npm 自己的 CLI 入口。
+
+### 改了什么
+
+| 🧾 文件 | 改动 |
+|---|---|
+| `scripts/npm-run.mjs` | 新增 `npmCommand()` / `npmRunArgs()`：有 `npm-cli.js` 就走 `process.execPath`（shell=false），**没有就回退 shell=true** |
+| `scripts/preflight.mjs` | 改用它；不再硬编码 `shell: true` + args 数组 |
+| `scripts/release.mjs` | `npm pack` 同样改用它 |
+| `test/omnihands.test.mjs` | +2 条：助手两种形态的判据 + 源码守卫（**只扫代码不扫注释**，第一版扫注释误报了一次）|
+
+### 证伪
+
+把 `preflight.mjs` 里的 `shell: npmCmd.shell` 改回 `shell: true` → 守卫测试立即 FAIL。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **234/234**（+2）|
+| `npm run test:legacy` | 155/155 |
+| 覆盖率 | 行 **88.03**／分支 **70.05**／函数 **84.44**（1.18.36 为 88.00 / 70.04 / 84.40）|
+| `npm-run.mjs` | 行 95.83 / 分支 75.00 / 函数 **100.00**（17 行是回退分支，本机走不到）|
+| 门禁 | **6 关全过 exit 0**，日志里**不再有 DEP0190** |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.36`；本地 `.tmp-preflight.bak-1.18.36`、`.tmp-release2.bak-1.18.36`。
+
+---
+
 ## [1.18.36] — 2026-12-19
 
 ### 一句话

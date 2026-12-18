@@ -2493,3 +2493,40 @@ test("release：脚本源码含自校验与续做提示（防止被改回「只 
   assert.match(src, /重跑即可续传/, "失败时必须告诉人怎么续做");
   assert.match(src, /preflight 6 关/, "门禁关数注释要与实际一致（1.18.34 已增 compat）");
 });
+
+// ---------- 免 shell 跑 npm（1.18.37）：DEP0190 的结构性消除 ----------
+// 背景：Windows 上 Node 拒绝直接 exec .cmd（EINVAL），所以一直 shell:true + args 数组；
+// Node 22 起这组合告警 DEP0190（参数未转义 = 注入面，且未来会移除）。
+// 解法：用 node 直接跑 npm-cli.js，完全不走 shell。
+
+test("npm-run：有 npm-cli.js 时走 node 直调（shell=false），缺失时回退 shell", async () => {
+  const { npmCommand, npmRunArgs } = await import("../scripts/npm-run.mjs");
+  const c = npmCommand();
+  assert.ok(c && typeof c.file === "string" && c.file.length > 0, "必须给可执行文件");
+  assert.ok(Array.isArray(c.prefixArgs), "prefixArgs 必须是数组");
+  if (c.shell === false) {
+    // 免 shell 路径：必须是 node 自己 + npm-cli.js 前缀（这样参数不会被 shell 解释）
+    assert.equal(c.file, process.execPath, "免 shell 时必须用 process.execPath");
+    assert.equal(c.prefixArgs.length, 1, "前缀应只有 npm-cli.js 一个");
+    assert.match(c.prefixArgs[0], /npm-cli\.js$/, "前缀应是 npm-cli.js：" + c.prefixArgs[0]);
+  } else {
+    // 回退路径：只用 npm 名字，且必须显式 shell=true（否则 Windows 上 EINVAL）
+    assert.equal(c.file, "npm");
+    assert.equal(c.prefixArgs.length, 0);
+    assert.equal(c.shell, true);
+  }
+  const args = npmRunArgs("test");
+  assert.ok(args.includes("run") && args.includes("test"), "应包含 run <script>：" + JSON.stringify(args));
+  assert.ok(args.includes("--silent"), "应带 --silent 以免 npm 自己的日志混进门禁输出");
+});
+
+test("npm-run：preflight 与 release 都不再 shell:true + args 数组（防 DEP0190 回归）", () => {
+  // 只扫代码，不扫注释 —— 注释里会提到 `shell: true` 做说明，扫进去会误报（第一版就这么红了一次）。
+  const stripComments = (src) => src.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+  for (const f of ["scripts/preflight.mjs", "scripts/release.mjs"]) {
+    const code = stripComments(fs.readFileSync(path.join(ROOT, f), "utf8"));
+    assert.match(code, /npmCommand\(\)/, f + " 应使用共享助手");
+    assert.doesNotMatch(code, /execFileSync\("npm"/, f + " 不应再直接 execFileSync(\"npm\")");
+    assert.doesNotMatch(code, /shell:\s*true/, f + " 不应硬编码 shell:true（交给助手判断）");
+  }
+});

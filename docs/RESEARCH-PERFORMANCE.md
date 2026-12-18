@@ -2343,3 +2343,27 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **结论**：「脚本可测」的前提是**脚本可 import**。发版脚本这类带强副作用的入口，要么加 `invokedDirectly` 守卫（preflight.mjs 早就有），要么把纯判据抽到独立模块。选了后者：`scripts/release-check.mjs`，无副作用，脚本与测试共用同一个真相源。
 
 **结果**：232/232；`release-check.mjs` 100/100/100；整体行 88.00 / 分支 70.04 / 函数 84.40（均超 1.18.35）。
+
+
+---
+
+## 一百一十九、DEP0190 的结构性消除：免 shell 跑 npm（1.18.37）
+
+**触发**：1.18.36 的发版日志里有一条 `DEP0190`——`execFileSync(shell: true)` 同时传 args 数组。这不是风格问题：它意味着**参数未经转义地交给 shell**，而且 Node 明确说这个用法未来会移除。它落在 `preflight`（每次发版必跑）与 `release`（打附件）两条关键路径上。
+
+**先测清楚再改**（Windows 11 / Node 24）：
+
+| 调用 | 结果 |
+|---|---|
+| `execFileSync("npm.cmd", ["--version"])` | EINVAL |
+| `execFileSync("npm", ["--version"])` | ENOENT |
+| `execFileSync("npm", [...], {shell:true})` | 11.13.0 + DEP0190 |
+| `execFileSync(process.execPath, ["…/npm-cli.js", "--version"])` | **11.13.0，无告警** |
+
+**结论**：Windows 上 `shell: true` 是必需的，除非绕开 `.cmd` 包装去直接跑 npm 的 JS 入口。
+
+**实现**：`scripts/npm-run.mjs` 给一个 `npmCommand()`，有 `npm-cli.js` 就返回 `{file: process.execPath, prefixArgs: [cli], shell: false}`；**没有就回退 `{file:"npm", prefixArgs: [], shell: true}`**。宁可保留告警，也不能让门禁在某台机器上莫名其妙跑不起来——**回退路径必须存在**。
+
+**测试踩到的坑**：「不再 shell:true」的守卫最初直接正则扫源码，结果把**注释里那句说明文字**也扫进去，立刻误报。改成先剥掉 `//` 注释再匹配。教训：**守卫要扫代码，不要扫散文**——注释里提到坏写法是正常的。
+
+**结果**：234/234；`npm-run.mjs` 函数覆盖 100%（17 行未覆盖正是本机走不到的回退分支）；整体行 88.03 / 分支 70.05 / 函数 84.44；门禁 6 关全绿且日志不再有 DEP0190。

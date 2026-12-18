@@ -15,6 +15,7 @@ import path from "node:path";
 import https from "node:https";
 import { execFileSync } from "node:child_process";
 import { runGate } from "./preflight.mjs";
+import { npmCommand } from "./npm-run.mjs";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -109,7 +110,9 @@ if (has) {
   console.log("附件已存在，跳过:", tgz);
 } else {
   let packed = "";
-  try { packed = execFileSync("npm", ["pack", "--silent"], { cwd: ROOT, encoding: "utf8", timeout: 180000, shell: true }).trim().split("\n").pop(); }
+  // 免 shell 跑 npm pack（同 preflight 的理由：DEP0190；助手在路径缺失时自动回退 shell）
+  const npmCmd = npmCommand();
+  try { packed = execFileSync(npmCmd.file, [...npmCmd.prefixArgs, "pack", "--silent"], { cwd: ROOT, encoding: "utf8", timeout: 180000, shell: npmCmd.shell }).trim().split("\n").pop(); }
   catch (error) { console.error("npm pack 失败:", String(error && error.message).slice(0, 200)); process.exit(1); }
   const buf = await fs.readFile(path.join(ROOT, packed));
 
