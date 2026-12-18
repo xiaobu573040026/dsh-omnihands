@@ -14,6 +14,174 @@
 
 ---
 
+## [1.18.33] — 2026-12-19
+
+### 一句话
+`ultra_regex` 的灾难性回溯从「只提示」升级为**真隔离**：危险形态的匹配搬进 worker，超时 `terminate()` 硬杀。`(a+)+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 这类正则再也不会卡死 DSH 事件循环。219/219。
+
+### 缺口
+
+`ultra_regex` 此前只有 `backtrackRisk()` 做形态预检，**返回 `risk` 字段提示**——但 JS 正则没有执行超时，提示救不了一个已经在主进程里指数回溯的 `exec`。源码注释里写着「真正的隔离（worker + 硬超时）留给后续」，这个后续就是本轮。
+
+社区 `dsh-tool-regex` 有 worker 隔离（见 `docs/UPSTREAM-COMPARISON-2026-12-18.md`），这点超越我们。
+
+### 修复
+
+三个新文件，职责严格分层：
+
+| 文件 | 职责 |
+|---|---|
+| `lib/ops/core/regex-core.mjs` | 共享纯函数：`buildRegex` / `lineStarts` / `lineOf` / `collectHits` / `scanFiles`。**逻辑主体在这里** |
+| `lib/ops/core/regex-worker.mjs` | 薄壳：解 workerData → 调 `scanFiles` → postMessage。**31 行** |
+| `lib/ops/core/regex-runner.mjs` | 主进程侧：起 worker、超时 `terminate()`、回 `{code:"regex-timeout"}` |
+
+路由规则：**只有危险形态（`backtrackRisk` 命中）或调用方显式传 `timeoutMs` 才起 worker**。安全模式仍走主进程快路径——worker 启动要几十 ms，给每次普通 grep 都加这个开销是性能回归。
+
+`ultra_regex` 结果新增字段：`isolated`（是否走了 worker）、`timeoutMs`、`mode:"blocked"`。超时时**绝不落盘**（`confirm` 优先被超时保护压制）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 实测：`(a+)+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 对 40 个 `a` + `!` | `code:"regex-timeout"`，**1534 ms** 返回（预算 1500）|
+| 实测：安全模式（`a+`） | 6 ms，`isolated` 未设置（快路径）|
+| 实测：显式 `timeoutMs` + 安全 pattern | `isolated:true`，命中与快路径逐项相同 |
+| 实测：危险模式 + `confirm` 替换 | `ok:false`，**文件字节未变**，`wrote:0` |
+| 证伪：把 `wantTimeout` 改成 `false`（退回旧行为） | 测试进程被卡死，**45 秒后被强杀** —— 正是修复要消除的现象 |
+| `npm test` | **219/219**（214 + 5）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 **87.74**（87.45→）/ 分支 **69.87**（69.71→，多次测量在 69.87~69.91 波动）/ 函数 84.34（84.36，见下）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 函数覆盖率 -0.02 的真实原因（不是退化）
+
+`regex-worker.mjs` 在**子线程**执行，v8 覆盖率在主进程统计，该文件的函数覆盖只有 33.33%（行覆盖 96.88%）。这是统计口径的跨线程盲区，不是代码质量下降——所以本轮把 worker 的逻辑主体搬进 `regex-core.mjs`（主进程可测，行覆盖 100%、函数 79.49%），worker 只剩薄壳。
+
+已核对的对照：主进程侧 `regex.js` 行 95.04 / 分支 100、`regex-runner.mjs` 行 94.12。
+
+### 另一个被实测抓到的问题：`unref()` 会让顶层 await 悬空
+
+第一版 `regex-runner.mjs` 给 worker 和 timer 都调了 `unref()`，结果进程在 promise settle 前直接退出，**Node exit code 13（unsettled top-level await）**，且没有任何输出。修正：删掉两处 unref，靠 `terminate()` 保证不拖住宿主。锚点 A-037。
+
+### 一个必须记下来的过程事故：首次门禁红、复跑 3 次全绿
+
+首轮 `node scripts/preflight.mjs` 报 `门禁失败：test`，紧接着 2 次重跑门禁、3 次重跑 `npm test` 全部 219/219 通过。
+
+原因不是代码，而是**我新写的超时测试对环境抖动没有余量**：`timeoutMs: 1200` 在负载高时 worker 还没起完线程就被判超时，会回 `regex-worker-*` 而不是 `regex-timeout`，严格等值断言于是间歇红。
+
+处理（不是掩盖）：预算提到 2500ms 给启动留余量；把 code 断言改成「必须来自未在主进程执行这一类」（`regex-timeout` 或 `regex-worker-*`），同时保留本质断言「主进程没被卡死」（`ms < 20000`，而 40 个 a 的 `(a+)+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+## [Unreleased]
+
+（无）
+
+---
+
+## [1.18.33] — 2026-12-19
+
+### 一句话
+`ultra_regex` 的灾难性回溯从「只提示」升级为**真隔离**：危险形态的匹配搬进 worker，超时 `terminate()` 硬杀。`(a+)+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 这类正则再也不会卡死 DSH 事件循环。219/219。
+
+### 缺口
+
+`ultra_regex` 此前只有 `backtrackRisk()` 做形态预检，**返回 `risk` 字段提示**——但 JS 正则没有执行超时，提示救不了一个已经在主进程里指数回溯的 `exec`。源码注释里写着「真正的隔离（worker + 硬超时）留给后续」，这个后续就是本轮。
+
+社区 `dsh-tool-regex` 有 worker 隔离（见 `docs/UPSTREAM-COMPARISON-2026-12-18.md`），这点超越我们。
+
+### 修复
+
+三个新文件，职责严格分层：
+
+| 文件 | 职责 |
+|---|---|
+| `lib/ops/core/regex-core.mjs` | 共享纯函数：`buildRegex` / `lineStarts` / `lineOf` / `collectHits` / `scanFiles`。**逻辑主体在这里** |
+| `lib/ops/core/regex-worker.mjs` | 薄壳：解 workerData → 调 `scanFiles` → postMessage。**31 行** |
+| `lib/ops/core/regex-runner.mjs` | 主进程侧：起 worker、超时 `terminate()`、回 `{code:"regex-timeout"}` |
+
+路由规则：**只有危险形态（`backtrackRisk` 命中）或调用方显式传 `timeoutMs` 才起 worker**。安全模式仍走主进程快路径——worker 启动要几十 ms，给每次普通 grep 都加这个开销是性能回归。
+
+`ultra_regex` 结果新增字段：`isolated`（是否走了 worker）、`timeoutMs`、`mode:"blocked"`。超时时**绝不落盘**（`confirm` 优先被超时保护压制）。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 实测：`(a+)+# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 对 40 个 `a` + `!` | `code:"regex-timeout"`，**1534 ms** 返回（预算 1500）|
+| 实测：安全模式（`a+`） | 6 ms，`isolated` 未设置（快路径）|
+| 实测：显式 `timeoutMs` + 安全 pattern | `isolated:true`，命中与快路径逐项相同 |
+| 实测：危险模式 + `confirm` 替换 | `ok:false`，**文件字节未变**，`wrote:0` |
+| 证伪：把 `wantTimeout` 改成 `false`（退回旧行为） | 测试进程被卡死，**45 秒后被强杀** —— 正是修复要消除的现象 |
+| `npm test` | **219/219**（214 + 5）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 **87.74**（87.45→）/ 分支 **69.91**（69.71→）/ 函数 84.34（84.36，见下）|
+| 5 关门禁 | 全过 exit 0 |
+
+### 函数覆盖率 -0.02 的真实原因（不是退化）
+
+`regex-worker.mjs` 在**子线程**执行，v8 覆盖率在主进程统计，该文件的函数覆盖只有 33.33%（行覆盖 96.88%）。这是统计口径的跨线程盲区，不是代码质量下降——所以本轮把 worker 的逻辑主体搬进 `regex-core.mjs`（主进程可测，行覆盖 100%、函数 79.49%），worker 只剩薄壳。
+
+已核对的对照：主进程侧 `regex.js` 行 95.04 / 分支 100、`regex-runner.mjs` 行 94.12。
+
+### 另一个被实测抓到的问题：`unref()` 会让顶层 await 悬空
+
+第一版 `regex-runner.mjs` 给 worker 和 timer 都调了 `unref()`，结果进程在 promise settle 前直接退出，**Node exit code 13（unsettled top-level await）**，且没有任何输出。修正：删掉两处 unref，靠 `terminate()` 保证不拖住宿主。锚点 A-037。
+
+ 是 2^40 级回溯，不隔离就是天文数字）。锚点 A-039。
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.32`；本地 `.tmp-regex.bak-1.18.32`、`.tmp-omnihands-test.bak-1.18.32`。新增三个 core 文件回退时一并删除。
+
+---
+
 ## [1.18.32] — 2026-12-19
 
 ### 一句话

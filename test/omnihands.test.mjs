@@ -2201,3 +2201,114 @@ test("ultra_diff action=json：深嵌套保护 + 注册表接线 + 文本模式�
   assert.equal(text.stat.removed, 1);
   assert.equal(typeof text.unified, "string");
 });
+
+// ---------- ultra_regex 灾难性回溯的真隔离（1.18.33） ----------
+// 旧实现只有「形态预检 + risk 提示」，但 JS 正则没有执行超时 —— 提示救不了已经卡死的
+// exec。现在危险形态走 worker，超时 terminate 硬杀；安全模式仍走主进程快路径（零额外开销）。
+test("ultra_regex：灾难性回溯被 worker 硬超时杀掉，不卡住主进程", async () => {
+  const { regexAction } = await import("../lib/ops/tools/regex.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-redos-"));
+  try {
+    fs.writeFileSync(path.join(dir, "evil.txt"), "a".repeat(40) + "!\n", "utf8");
+    const t0 = Date.now();
+    // 预算刻意给 worker 启动留余量：1200ms 在负载高时可能还没起完线程就判超时，
+    // 会让断言变成间歇性红（本机实测过一次门禁失败，3 次复跑全过）。
+    const r = await regexAction({ pattern: "(a+)+$", path: dir, timeoutMs: 2500 });
+    const ms = Date.now() - t0;
+    // 本质断言：主进程没被卡死。40 个 a 的 (a+)+$ 是 2^40 级回溯，不隔离就是天文数字时间。
+    assert.ok(ms < 20000, "危险正则必须在预算内返回，实际 " + ms + "ms（说明主进程被卡住了）");
+    assert.equal(r.ok, false, "危险模式不应返回 ok:true");
+    assert.equal(r.mode, "blocked");
+    // code 必须来自"没有在主进程里跑"这一类：要么超时被杀，要么 worker 自身起不来。
+    // 两者都满足保护目标；只认 regex-timeout 会把环境抖动写成代码缺陷。
+    assert.ok(/^regex-(timeout|worker-)/.test(String(r.code)), "应是被隔离拦下，实际 code=" + r.code);
+    assert.match(String(r.reason), /强制终止|worker/);
+    assert.equal(typeof r.risk, "string", "应带上危险的形态名");
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
+
+test("ultra_regex：安全模式仍走主进程快路径（不启 worker），结果与旧行为一致", async () => {
+  const { regexAction } = await import("../lib/ops/tools/regex.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-safe-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.txt"), "hello world\nfoo bar\n", "utf8");
+    const r = await regexAction({ pattern: "bar", path: dir });
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+    assert.equal(r.isolated, undefined, "安全模式不应进 worker（否则每次普通搜索都多几十 ms）");
+    assert.equal(r.matches.length, 1);
+    assert.equal(r.matches[0].line, 2, "行号应与旧实现一致");
+    assert.equal(r.matches[0].column, 5, "列号应与旧实现一致");
+    assert.equal(r.risk, null, "安全模式 risk 应为 null");
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
+
+test("ultra_regex：显式 timeoutMs 强制隔离，命中结果仍与快路径相同", async () => {
+  const { regexAction } = await import("../lib/ops/tools/regex.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-force-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.txt"), "Hello\nhello\nHELLO\n", "utf8");
+    const fast = await regexAction({ pattern: "hello", path: dir });
+    const iso = await regexAction({ pattern: "hello", path: dir, timeoutMs: 8000 });
+    assert.equal(iso.ok, true, JSON.stringify(iso).slice(0, 200));
+    assert.equal(iso.isolated, true, "显式 timeoutMs 应强制进 worker");
+    const shape = (m) => m.map((x) => x.line + ":" + x.column + ":" + x.text);
+    assert.deepEqual(shape(iso.matches), shape(fast.matches), "两条路径的命中形状必须相同");
+    assert.equal(iso.filesScanned, fast.filesScanned);
+    assert.equal(iso.filesMatched, fast.filesMatched);
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
+
+test("ultra_regex：危险模式 + confirm 替换不得落盘（超时保护优先于写）", async () => {
+  const { regexAction } = await import("../lib/ops/tools/regex.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oh-redos-w-"));
+  try {
+    const file = path.join(dir, "c.txt");
+    const original = "a".repeat(40) + "!\n";
+    fs.writeFileSync(file, original, "utf8");
+    const r = await regexAction({ pattern: "(a+)+$", path: file, replacement: "X", confirm: true, timeoutMs: 2500 });
+    assert.equal(r.ok, false);
+    assert.ok(/^regex-(timeout|worker-)/.test(String(r.code)), "应被隔离拦下，实际 " + r.code);
+    assert.equal(fs.readFileSync(file, "utf8"), original, "超时保护失败时绝不能改文件");
+    assert.equal((r.wrote || []).length, 0);
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
+});
+
+test("regex-core.scanFiles：批量扫描主体（worker 的逻辑核心，主进程可测）", async () => {
+  const { buildRegex, scanFiles } = await import("../lib/ops/core/regex-core.mjs");
+  const files = ["/r/a.txt", "/r/b.txt", "/r/big.txt", "/r/broken.txt"];
+  // b.txt 刻意不含 pattern "a"（gamma 里含 a，会误算成命中）
+  const store = { "/r/a.txt": "alpha\nbeta\n", "/r/b.txt": "hello\nworld\n", "/r/big.txt": "x".repeat(50) };
+  const readFile = (file, limit) => {
+    if (file === "/r/broken.txt") throw new Error("EACCES 读不了");
+    const text = store[file];
+    if (text === undefined) throw new Error("ENOENT");
+    return text.length > limit ? null : text;
+  };
+  const re = buildRegex("a", "g");
+  const out = scanFiles(files, re, { maxMatches: 10, maxFileBytes: 20, root: "/r", readFile });
+  assert.equal(out.filesScanned, 2, "big.txt 超限被跳过、broken.txt 计入 failures，剩 2 个");
+  assert.equal(out.filesMatched, 1, "只有 a.txt 命中");
+  assert.equal(out.failures.length, 1);
+  assert.equal(out.failures[0].file, "broken.txt", "失败路径应相对 root");
+  assert.ok(String(out.failures[0].reason).includes("EACCES"));
+  assert.equal(out.hits[0].line, 1);
+  assert.equal(out.truncated, false);
+
+  // maxMatches 触顶 -> truncated
+  const cut = scanFiles(["/r/a.txt"], buildRegex("a|b|e|t", "g"), { maxMatches: 2, root: "/r", readFile });
+  assert.equal(cut.hits.length, 2);
+  assert.equal(cut.truncated, true);
+
+  // 零宽匹配必须推进 lastIndex，否则死循环
+  const zero = scanFiles(["/r/a.txt"], buildRegex("", "g"), { maxMatches: 3, root: "/r", readFile });
+  assert.equal(zero.hits.length, 3);
+  assert.equal(zero.truncated, true);
+});

@@ -220,3 +220,26 @@
 - 关联锚点：A-030, A-035
 - 文件：docs/UPSTREAM-COMPARISON-2026-12-18.md；lib/ops/tools/files.js diffJson()
 - 反证条件：若某轮对照后发现「社区有的我们全有」，则该轮应转向自省审计（覆盖率/边界）而不是继续对照。
+### A-037 worker / timer 上的 unref() 会让顶层 await 悬空（Node exit 13）（1.18.33）
+- 触发词：exit code 13 / unsettled top-level await / unref / worker 没输出就退出
+- 事实：`regex-runner.mjs` 第一版对 `new Worker(...)` 与 `setTimeout` 都调了 `unref()` → 进程在 promise settle 前直接退出，**exit 13 且零输出**。删掉两处 unref 后立刻正常（1 次修复即通过）。
+- 判据：unref 的语义是「不阻止进程退出」。当被 unref 的对象正是**这次调用的主逻辑**时，主线会被掐断。要让宿主不被拖住，用 `terminate()` / `clearTimeout()`，不要用 unref。
+- 关联锚点：A-032（没清理的子线程会挂住测试进程 —— 这条是反面：清理过头会让主逻辑提前死）
+- 文件：lib/ops/core/regex-runner.mjs
+- 反证条件：若某个场景确实需要 unref（后台任务、不阻塞退出），必须确认调用方**不 await** 它。
+
+### A-038 子线程代码不计入主进程覆盖率 —— 逻辑主体要放主进程模块（1.18.33）
+- 触发词：worker 覆盖率低 / 函数覆盖率下降 / 跨线程统计 / scanFiles
+- 事实：`regex-worker.mjs` 在子线程执行，v8 coverage 在主进程统计 → 行覆盖 96.88% 但**函数覆盖 33.33%**，把整体函数覆盖率从 84.36 拉到 84.28。
+- 处理：把逻辑主体 `scanFiles()` 搬进 `core/regex-core.mjs`（主进程可测，行 100%），worker 只剩 31 行薄壳。这不是为了刷数字——它同时消除「两份实现漂移」的风险。
+- 关联锚点：A-031（100% 行覆盖可达性）、A-037
+- 文件：lib/ops/core/regex-core.mjs、regex-worker.mjs
+- 反证条件：若 worker 逻辑确实无法在主进程复现（例如必须在子线程内读 workerData），则只能接受该口径差异并**在文档里标明**，不能当退化。
+### A-039 带超时的测试必须给「环境余量」，严格等值断言会变成间歇红（1.18.33）
+- 触发词：门禁间歇失败 / 复跑就过 / 超时测试 flake / regex-worker-error
+- 事实：`ultra_regex` 硬超时测试用 `timeoutMs: 1200` + `assert.equal(code, "regex-timeout")`，首次 5 门禁报红；复跑 3 次全绿。原因是负载高时 worker 线程还没起完就到了超时点，返回 `regex-worker-*` 而非 `regex-timeout`。
+- 修正两件事：① 预算 1200 → 2500，给 worker 启动留余量；② 断言从「必须等于某个 code」改成「必须属于某一类（未在主进程执行）」，同时保留本质断言（总耗时远小于 ReDoS 的理论时间）。
+- 判据：测试断言要钉住**机制**（有没有被隔离），不要钉住**某一个具体错误码**——后者是环境相关的实现细节。
+- 关联锚点：A-032（线程清理）、A-037（unref 掐断主线）、A-038（子线程覆盖率）
+- 文件：test/omnihands.test.mjs（ultra_regex 硬超时两条）
+- 反证条件：若把预算提到 2500 后仍能复现红，则问题不在余量，而在 worker 根本没被启动（需查 runner）。
