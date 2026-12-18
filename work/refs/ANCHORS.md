@@ -243,3 +243,18 @@
 - 关联锚点：A-032（线程清理）、A-037（unref 掐断主线）、A-038（子线程覆盖率）
 - 文件：test/omnihands.test.mjs（ultra_regex 硬超时两条）
 - 反证条件：若把预算提到 2500 后仍能复现红，则问题不在余量，而在 worker 根本没被启动（需查 runner）。
+### A-040 asar 的 header 区按 4 字节对齐——偏移少 3 字节会读进上一个文件（1.18.34）
+- 触发词：asar 解析失败 / Unexpected token } / 读到 \n}\n{ / app.asar 版本读不出
+- 事实：`app.asar` 布局 = 12 字节 pickle 头 + 4 字节 header 长度 + header JSON + 数据区。header 长度 6068713 不是 4 的倍数，**数据区起点必须 `16 + Math.ceil(headerSize/4)*4`**（对齐到 6068716）。少了这 3 字节就会把上一个文件的尾巴读进 JSON，报 `Unexpected token '}'`。
+- 判据：JSON 解析报错时**先看报错文本里露出的内容**——`\n}\n{` 这种就是「偏移偏小」的指纹，不是「文件不存在」。
+- 关联锚点：A-032, A-041
+- 文件：scripts/compat.mjs（detectDshVersion）
+- 反证条件：若 headerSize 恰好是 4 的倍数，对齐与不对齐结果相同——那时这条锚点不提供区分度。
+
+### A-041 任何自动化装载都必须 mock 掉外部连接（1.18.34，A-032 的重演）
+- 触发词：compat 挂住 / 脚本 60s 被提升为后台 / apply 堵住 / vsab-cli 残留
+- 事实：`compat.mjs` 第一版直接 `mod.apply(ctx, {})` → 真 `bridge.connect()` → 起 `vsab-cli.cjs` 子进程 → 脚本不退出，60 秒后被 pwsh 提升为后台 job。注入 `{ bridge: fakeBridge }` 后立即 3 秒结束。
+- 判据：**装载型脚本（compat / selfcheck / bench）一律传 fake bridge**；只有明确的集成测试才真连，且必须自己负责收尾。
+- 关联锚点：A-032（未清理子线程挂住测试进程）——两条是同一类问题的两个面：连接要么 mock，要么显式清理。
+- 文件：scripts/compat.mjs（probeSeams 的 fakeBridge）
+- 反证条件：若将来 apply 改成懒连接（首次 callTool 才 connect），则装载本身不会再挂——那时这条锚点只对「会触发连接的装载」有效。

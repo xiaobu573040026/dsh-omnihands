@@ -12,7 +12,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // 5 关 = 两套测试 + check + coverage + selfcheck（供应链/装载自检）。
 // 2026-12-16 修复：注释一直写「+ 自检」但清单里漏了 selfcheck，导致零依赖/inject 顺序检查不拦发版。
-export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check", "test:coverage", "selfcheck"];
+// 第 6 关 compat：DSH 客户端升级后，契约可能静默失效（装载成功但接缝不工作）。
+// 1.18.21 的 systemPrompt 段落从未生效就是这类事故 —— 靠人肉发现太贵，固化成门禁。
+export const DEFAULT_GATE_SCRIPTS = ["test", "test:legacy", "check", "test:coverage", "selfcheck", "compat"];
 
 export function runGate({ cwd = ROOT, scripts = DEFAULT_GATE_SCRIPTS, log = console.log } = {}) {
   for (const script of scripts) {

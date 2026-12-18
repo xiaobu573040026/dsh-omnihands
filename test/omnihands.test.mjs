@@ -975,12 +975,15 @@ test("selfcheck：不硬编码用户路径，profile 缺失时跳过而不是崩
 });
 // ---------- 发版门禁（1.18.8：清单不能被悄悄删项 + 失败路径有返回） ----------
 
-test("preflight：门禁清单含 5 关（删项会被发现）", async () => {
+// 1.18.34：门禁从 5 关增到 6 关 —— 新增 compat（DSH 客户端契约检测）。
+// 这次是**显式登记**的变更（CHANGELOG 1.18.34 + RESEARCH 第 116 节），不是悄悄加项；
+// 守卫本身保留：以后任何增删都必须同步改这里和文档。
+test("preflight：门禁清单含 6 关（增删都要显式登记）", async () => {
   const { DEFAULT_GATE_SCRIPTS } = await import("../scripts/preflight.mjs");
-  for (const s of ["test", "test:legacy", "check", "test:coverage", "selfcheck"]) {
+  for (const s of ["test", "test:legacy", "check", "test:coverage", "selfcheck", "compat"]) {
     assert.ok(DEFAULT_GATE_SCRIPTS.includes(s), "门禁清单缺 " + s);
   }
-  assert.equal(DEFAULT_GATE_SCRIPTS.length, 5, "5 关（多/少都要显式改文档）");
+  assert.equal(DEFAULT_GATE_SCRIPTS.length, 6, "6 关（多/少都要显式改文档）");
 });
 
 test("preflight CLI：直接运行 + 未知脚本 → exit 2", () => {

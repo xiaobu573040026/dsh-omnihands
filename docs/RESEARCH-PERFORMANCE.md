@@ -2259,3 +2259,38 @@ already 正确；上轮 audit-tools 的 BUG-3 判断撤回，不改。
 **回归**：219/219（+5）；legacy 155/155；行 87.45→**87.74**、分支 69.71→**69.91**、函数 84.36→84.34（口径差异，已定位）。
 
 **残余风险（诚实记录）**：预检只覆盖「括号内量词 + 括号外量词」「分支重叠 + 量词」两类形态。像 `a*a*a*a*` 这种**无括号的量词串联**不会被预检命中，仍可能在主进程爆炸。缓解手段：调用方显式传 `timeoutMs` 可无条件隔离。
+
+
+---
+
+## 一百一十六、DSH 0.3.0-rc.4 兼容适配：把「兼容」变成门禁（1.18.34）
+
+**背景**：客户端从 rc.3 升到 **rc.4**。这类升级最坏的形态不是报错，而是「装载成功但接缝静默失效」——1.18.21 的 systemPrompt 段落从 1.0.0 起从未生效就是这一类。
+
+**实测（rc.4 上，全部为直接证据）**：
+
+| 🧾 项 | 结果 |
+|---|---|
+| 版本来源 | 解析 `app.asar` 的 pickle 头 + header JSON，直取 `dsh/package.json` → `@deepseek-ai/dsh-desktop-runtime 0.3.0-rc.4` |
+| 工具装载 | 96 个定义，1.4 ms |
+| 端到端 | 7 个真实调用全 OK：codec 6 / diff-json 5 / stat 6 / glob 26 / grep 32 / audit 7 / doctor 1333 ms |
+| systemPrompt | **生效**：本会话系统提示含 `## 手脚：OmniHands`，且启用数（37/37）是运行期读 state 拼的 |
+| post-execute | 可挂 |
+| webServer | 10 条路由注册成功 |
+
+**结论：rc.4 无契约破坏。**
+
+**交付：`scripts/compat.mjs` + 第 6 关门禁。** 它把上面这些探测从「一次性人肉」变成「每次发版必跑、3 秒出结论」。对未登记的新版本会报警（`KNOWN` 表），装聋作哑不可能。
+
+**三个坑（都是实测撞出来的，不是推演）**：
+
+1. **asar header 按 4 字节对齐**。`headerSize=6068713` 不是 4 的倍数；数据区起点必须 `ceil(n/4)*4`。不对齐会读进上一个文件的尾部，JSON 直接报 `Unexpected token }`。这个错误我一开始误判成「读不到文件」，绕了好几轮——**错误信息里的 `\n}\n{` 就是偏移的指纹**。锚点 A-040。
+2. **compat 脚本必须注入 fake bridge**。直接 `apply(ctx, {})` 会真 connect VS Code、起 vsab-cli 子进程、脚本挂住（60s 后被 pwsh 提升为后台任务）。A-032 的完全重演：**任何自动化装载都必须 mock 掉外部连接**。锚点 A-041。
+3. **Electron 的 fs 有 asar 补丁**：`stat(.asar)` 返回 size 0、`openSync` 报 not found。脚本在 Electron 下用 `original-fs`，系统 node 下回退。同一个脚本要能在两种运行时下工作。
+
+**rc.4 新能力评估（结论：都不采用）**：
+
+- `ToolGuidance`（工具自带的 system prompt 段）——官方文档明写 `adding guidance is discouraged`，新工具的信息应进 description 与参数描述。我们现有的整段 `systemPrompt.section` 是合理做法。
+- `ToolDefinition.timeoutMs`（协作式超时）——声明即承诺「转发 `exec.signal` 且能到达静止」。我们没声明，官方策略因此不给我们设期限，语义正确。**不为显得先进而声明自己做不到的契约。**
+
+**门禁 5 → 6 关**，是显式登记的变更（守卫测试同步改并注明「增删都要显式登记」），不是绕过守卫。

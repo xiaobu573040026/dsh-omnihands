@@ -14,6 +14,64 @@
 
 ---
 
+## [1.18.34] — 2026-12-19
+
+### 一句话
+DSH 客户端升到 **0.3.0-rc.4**，本轮做兼容适配并把「兼容」这件事从人肉探测**固化成门禁**：新增 `npm run compat`，自动识别客户端版本 + 验证 7 个插件接缝，接进 preflight 成为第 6 关。219/219，6 关全绿。
+
+### 实测结论（rc.4 上）
+
+| 🧾 项 | 结果 |
+|---|---|
+| 客户端版本 | **@deepseek-ai/dsh-desktop-runtime 0.3.0-rc.4**（从 app.asar 读 package.json 得到；此前记录是 rc.3）|
+| 工具装载 | 96 个定义注册成功，1.4 ms |
+| 工具端到端 | 7 个真实调用全部 OK（codec 6ms / diff-json 5ms / stat 6ms / glob 26ms / grep 32ms / audit 7ms / doctor 1333ms）|
+| systemPrompt 注入 | **生效**（本会话系统提示里可见 `## 手脚：OmniHands` 段落，且「当前启用 37 / 37 个」是运行时读 state 拼的）|
+| post-execute 钩子 | 可挂载 |
+| webServer 路由 | 10 条注册成功（/api/omnihands/state、history/clear、taint/reset、open-state-dir 等）|
+
+**结论：rc.4 下没有契约破坏**，7 个接缝全部可用。
+
+### 新增：`npm run compat`（第 6 关门禁）
+
+`scripts/compat.mjs` 做三件事：
+1. **识别客户端版本** —— 解析 `app.asar` 的 pickle 头 + header JSON，直取 `dsh/package.json`。找不到时明确说「无法检测」，不误报兼容；
+2. **验证 7 个接缝** —— 模块可导入 / apply 不抛 / `tools.register` 注册数 / `systemPrompt.section` 返回 disposer / `tools/post-execute` 可挂 / `webServer` 路由 / 工具定义形状（name+description+parameters+execute）；
+3. **对未登记的版本报警** —— `KNOWN` 表里没有的版本会提示「接缝当前通过，但请人工复核后补进 KNOWN」。
+
+**为什么值得做成门禁**：1.18.21 的事故就是 systemPrompt 段落从 1.0.0 起从未生效（装载成功、不报错、功能静默缺失）。人肉发现这种问题要解析 asar、翻包、逐条试；现在升级后一条命令 3 秒给结论。
+
+### 三个实测踩到的坑（都写进锚点）
+
+1. **asar 的 header 区按 4 字节对齐**。`headerSize = 6068713` 不是 4 的倍数，数据区起点要 `Math.ceil(headerSize/4)*4`；不对齐会读进上一个文件的尾巴，JSON 解析报 `Unexpected token }`（A-040）。
+2. **compat 脚本必须注入 fake bridge**。第一版直接 `apply(ctx, {})` → 真 `connect()` VS Code → 起 `vsab-cli` 子进程 → 脚本挂住 60 秒被提升为后台任务。这是 A-032 的完全重演（A-041）。
+3. **Electron 的 fs 有 asar 补丁**，`stat` 对 `.asar` 返回 size 0、`openSync` 报 not found。脚本在 Electron 下要用 `original-fs` 绕过；系统 node 下自动回退（脚本已按 `process.versions.electron` 分支）。
+
+### 另外发现的 rc.4 新能力（评估后不采用）
+
+- **`ToolGuidance`**（工具自带 system prompt 段，只在工具可用时渲染）：官方文档明确写 `adding guidance is discouraged` —— 新工具应把模型需要的信息放进 description 与参数描述。我们现在用 `systemPrompt.section` 拼一段是合理做法，**不迁移**。
+- **`ToolDefinition.timeoutMs`**（协作式超时，由 `@deepseek-ai/dsh-tool-call-timeout-policy` 强制）：声明它等于承诺「工具转发 `exec.signal` 且能到达静止」。我们没声明，所以官方策略对我们不设期限 —— 语义上正确，**不冒进声明**。
+
+### 门禁清单变更（显式登记）
+
+门禁从 5 关 → **6 关**（新增 compat）。`test/omnihands.test.mjs` 里那条「门禁清单含 5 关」的守卫测试已同步改为 6 关并注明「增删都要显式登记」——本次是登记过的变更，不是绕过守卫。
+
+### 验证（证真 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **219/219** |
+| `npm run test:legacy` | 155/155 |
+| `npm run compat` | **7 接缝全过**，识别 rc.4 |
+| 覆盖率 | 行 87.74 / 函数 84.34 / 分支 69.87（与 1.18.33 持平）|
+| 门禁 | **6 关全过 exit 0** |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.33`；本地 `.tmp-omnihands-test.bak-1.18.33`（如果存在）。回退同时把 `package.json` 的 `compat` 脚本与 preflight 的第 6 关一起撤掉，否则老版本会因缺脚本而门禁红。
+
+---
+
 ## [1.18.33] — 2026-12-19
 
 ### 一句话
