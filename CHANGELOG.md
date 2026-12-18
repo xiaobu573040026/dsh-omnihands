@@ -14,6 +14,44 @@
 
 ---
 
+## [1.18.36] — 2026-12-19
+
+### 一句话
+1.18.35 发版时附件上传被网络抖动打断，留下「tag 和 release 都建好、只差附件」的半成品——而**这件事是我手动去 GitHub 查才发现的**，脚本自己说"失败了"却没能力证明"发完整了没有"。本轮把「发完自校验」做成结构。232/232，三项覆盖率继续上升。
+
+### 改了什么
+
+| 🧾 文件 | 改动 |
+|---|---|
+| `scripts/release-check.mjs` | 新增纯函数 `checkReleaseComplete(release, tgz)`：附件必须存在、size > 0、state === "uploaded" |
+| `scripts/release.mjs` | 发完**回读 release 自校验**；不完整则 exit 6 并打印**幂等续传命令**；门禁注释 5 关 → 6 关 |
+| `test/omnihands.test.mjs` | +2 条：判据的四条分支（完整/缺附件/大小为 0/未传完）+ 源码守卫（防止被改回"只 POST 不回读"）|
+
+### 为什么判据要单独一个文件
+
+`release.mjs` 顶层有 `if (!process.env.GH_TOKEN) process.exit(1)` —— 被测试 `import` 时会**直接把测试进程干掉**（实测：`node --test` 报 `test at ...:1:1` 文件级失败，看不出原因）。把判据抽到无副作用的 `release-check.mjs`，脚本引用它、测试也引用它，两边同一个真相源。这是 preflight.mjs 早就用过的模式（`invokedDirectly` 守卫），release.mjs 一直缺。
+
+### 顺带确认的事（不是缺陷）
+
+`release.mjs` **本来就是幂等的**：建 release 返回 422 会回读已有 release（第 96-98 行），附件已存在会跳过。所以「上传失败 → 重跑一遍」是安全且正确的续做路径——这次是我的发布 job 被 Harness 重启打断（不是脚本放弃重试），手动补传后才确认。现在脚本自己会把这条路径写出来。
+
+### 验证
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **232/232**（+2）|
+| `npm run test:legacy` | 155/155 |
+| 覆盖率 | 行 **88.00**／分支 **70.04**／函数 **84.40**（1.18.35 为 87.98 / 70.01 / 84.35）|
+| `release-check.mjs` | **100 / 100 / 100** |
+| 门禁 | **6 关全过 exit 0** |
+| `v1.18.35` 补传 | tag 200、release 200、附件 319443 字节 `uploaded`、tag 内 version 一致 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.35`；本地 `.tmp-release.bak-1.18.35`（release.mjs 原版）。
+
+---
+
 ## [1.18.35] — 2026-12-19
 
 ### 一句话

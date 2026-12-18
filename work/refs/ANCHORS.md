@@ -281,3 +281,19 @@
 - 关联锚点：A-043（4GiB 分配导致的真慢）——两者叠加时极难分辨，先看字节增长再看进程 CPU。
 - 文件：work/tmp/*.txt 落盘日志
 - 反证条件：若命令本身用 `Tee-Object` 或 `--test-reporter` 实时刷新，管道不会憋住——那时这条不适用。
+### A-045 带强副作用的脚本不能直接 import——会杀掉测试进程（1.18.36）
+- 触发词：test at ...:1:1 文件级失败 / node --test 整文件挂 / import 脚本后什么都不输出 / process.exit 在 import 时触发
+- 事实：`test` 里 `await import("../scripts/release.mjs")` → release.mjs 顶层 `if (!process.env.GH_TOKEN) process.exit(1)` → **整个 node --test 进程退出**，报错只有 `test at test\xxx.test.mjs:1:1`（看不出真因）。`node --check` 是干净的。
+- 修法（两条路）：① 给入口加 `invokedDirectly` 守卫（preflight.mjs 的模式）；② **把纯判据抽到无副作用的独立模块**，脚本与测试共用（release-check.mjs 的做法，本次选的）。
+- 判据：只要脚本顶层有 `process.exit` / 立即执行的门禁 / 网络请求，就别在测试里 import 它。
+- 关联锚点：A-042（替身太薄走真实实现）——同一个主题：**副作用边界要在写测试之前划清**。
+- 文件：scripts/release-check.mjs、test/omnihands.test.mjs
+- 反证条件：若脚本顶层只在 `if (invokedDirectly)` 里执行，import 是安全的——那时这条不适用。
+
+### A-046 发版必须自证产物：回读 release 断言 assets（1.18.36）
+- 触发词：发布不完整 / release 没附件 / tag 有 release 有但下载没有 / 附件上传 ECONNRESET
+- 事实：1.18.35 发版时附件上传中断，留下「tag+release 建好、附件缺失」的半成品；**脚本报了失败，但只有人去 GitHub 看才发现产物不全**。修法：发完回读 `GET releases/tags/<tag>`，断言 `assets` 含 tgz、`size>0`、`state==="uploaded"`，否则 exit 6。
+- 附带事实：release.mjs **本来就幂等**——建 release 得 422 会回读已有 release，附件已存在会跳过；所以「失败 → 重跑」是安全的续传路径，脚本现在会把这条命令打印出来。
+- 关联锚点：A-045（判据要抽成可 import 的纯模块）
+- 文件：scripts/release.mjs（步骤 4）、scripts/release-check.mjs
+- 反证条件：若 GitHub 的 assets 接口在「上传成功」后仍长期返回 state != uploaded（异步处理），这条会造成误报为不完整——实测上传后立即回读即为 uploaded。

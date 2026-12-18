@@ -2463,3 +2463,33 @@ test("compat：detectDshVersion 对畸形 asar 不抛，且清理 fd（覆盖 ca
     try { fsMod.default.rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });
+
+// ---------- 发布自校验（1.18.36）：发完必须自己证明附件真的在 ----------
+// 起因：1.18.35 发布时附件上传中断，tag/release 都建好了、只差附件。
+// 脚本报了失败，但「失败」与「发完整了」的区别当时只能靠人去 GitHub 手动查。
+
+test("release：checkReleaseComplete 认出完整 / 缺附件 / 大小为 0 / 未传完", async () => {
+  // release.mjs 顶层会 process.exit（没 TOKEN 时），不能 import —— 判据在独立纯函数模块里
+  const { checkReleaseComplete } = await import("../scripts/release-check.mjs");
+  const tgz = "dsh-omnihands-9.9.9.tgz";
+  assert.equal(checkReleaseComplete({ assets: [{ name: tgz, size: 1234, state: "uploaded" }] }, tgz).ok, true);
+  const missing = checkReleaseComplete({ assets: [] }, tgz);
+  assert.equal(missing.ok, false);
+  assert.match(missing.reason, /没有/);
+  const zero = checkReleaseComplete({ assets: [{ name: tgz, size: 0, state: "uploaded" }] }, tgz);
+  assert.equal(zero.ok, false);
+  assert.match(zero.reason, /大小为 0/);
+  const half = checkReleaseComplete({ assets: [{ name: tgz, size: 99, state: "starter" }] }, tgz);
+  assert.equal(half.ok, false);
+  assert.match(half.reason, /state=starter/);
+  // 空 release / 无 assets 字段也不能抛
+  assert.equal(checkReleaseComplete(null, tgz).ok, false);
+  assert.equal(checkReleaseComplete({}, tgz).ok, false);
+});
+
+test("release：脚本源码含自校验与续做提示（防止被改回「只 POST 不回读」）", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "release.mjs"), "utf8");
+  assert.match(src, /checkReleaseComplete\s*\(/, "必须回读校验，而不是发完就算");
+  assert.match(src, /重跑即可续传/, "失败时必须告诉人怎么续做");
+  assert.match(src, /preflight 6 关/, "门禁关数注释要与实际一致（1.18.34 已增 compat）");
+});

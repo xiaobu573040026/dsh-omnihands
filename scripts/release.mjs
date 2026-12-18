@@ -9,6 +9,7 @@
 //   node scripts/release.mjs --notes <notes.md> [--version 1.2.4]
 //   省略 --version 时读 package.json。
 import fs from "node:fs/promises";
+import { checkReleaseComplete } from "./release-check.mjs";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import https from "node:https";
@@ -65,7 +66,7 @@ async function apiRetry(method, p, body, okStatuses = [200, 201], attempts = 5) 
   return r;
 }
 
-// 0) 门禁：preflight 5 关（两套测试 + check + coverage + selfcheck）全绿才允许发版。
+// 0) 门禁：preflight 6 关（两套测试 + check + coverage + selfcheck + compat）全绿才允许发版。
 // 起因：1.9.0 在 legacy 152/154 的状态下发出去 —— 发版前看到了失败却没有停。
 // 逃生口 --skip-tests（只在明确知道为什么时用）。
 if (!argv.includes("--skip-tests")) {
@@ -146,4 +147,15 @@ if (has) {
   await fs.rm(path.join(ROOT, packed), { force: true }); // 打包产物不进工作区
   if (up.status !== 201) { console.error("附件上传失败，发布未完成"); process.exit(5); }
 }
-console.log("完成:", tagName);
+// 4) 自校验：回读 release，确认附件真的在（不只是「我们发了一次 POST」）
+const verify = await apiRetry("GET", `${REPO}/releases/tags/${tagName}`, undefined, [200]);
+const verdict = verify.status === 200
+  ? checkReleaseComplete(verify.body, tgz)
+  : { ok: false, reason: "回读 release 失败：" + verify.status };
+if (!verdict.ok) {
+  console.error("发布不完整：" + verdict.reason);
+  console.error("本脚本幂等，重跑即可续传：");
+  console.error("  node scripts/release.mjs --version " + version + " --notes <notes> --title <title>");
+  process.exit(6);
+}
+console.log("完成:", tagName, "（自校验通过，附件 " + (verdict.size / 1024).toFixed(1) + "KB）");
