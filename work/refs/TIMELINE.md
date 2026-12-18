@@ -35,3 +35,4 @@
 2026-12-18 01:05 [决定] 新增 bench:concurrency 并发基线 → 并行结果与串行一致（正确性成立），加速比 0.91–1.04×（吞吐收益不成立）→ 推翻「并行=更快」的默认预期，断言改为不劣化。bench:all 7/7。
 2026-12-18 01:20 [决定] throwing exec.agent getter + defineProperty(process.platform) 覆盖 index.js 39/59-60/199-202/305-306 → 3 条证伪各 FAIL 1 → 还原 PASS；210/210；index.js 99.12；三处 catch 证伪均生效。
 2026-12-18 01:35 [决定] 修 withAudit 丢弃 audit.record() 返回值导致审计写失败静默；加 auditError 字段 + 2 条测试 → 审计写失败现可见；audit.js 行覆盖 100%；212/212；行 87.37。
+2026-12-19 00:54 [决定] 对照社区发现 ultra_diff 缺 JSON 路径级 → 新增 diffJson()（四条边界）+ 2 条测试 → 三处证伪各 FAIL 1 还原 PASS；214/214；行 87.45 / 函数 84.36；此前已确认上游 dsh-ops-ultra 已死、会话注入 37 工具与本地完全一致。

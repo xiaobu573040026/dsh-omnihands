@@ -2113,3 +2113,91 @@ test("withAudit：审计写入失败时在结果里附 auditError（不静默丢
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });
+
+// ---------- ultra_diff action=json：JSON 路径级比较（1.18.32） ----------
+// 缺口：文本行级 diff 对 JSON 只能说「这一行变了」，说不出 $.user.name。
+// 社区 dsh-tool-diff 早已提供路径级；这是本包在结构化 diff 上的真实落后，本轮补上。
+test("ultra_diff action=json：路径级 add/remove/replace + 非法标识符转义 + 边界", async () => {
+  const { diffAction } = await import("../lib/ops/tools/files.js");
+  const s = (o) => JSON.stringify(o);
+  const d = (p) => diffAction({ action: "json", ...p });
+
+  // 1) 三类变更 + 路径形状
+  const r = d({
+    textA: s({ user: { name: "a", age: 1 }, items: [1, 2, 3], keep: { x: 1 } }),
+    textB: s({ user: { name: "b", age: 1 }, items: [1, 9], keep: { x: 1 }, extra: true }),
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.action, "json");
+  assert.equal(r.equal, false);
+  const paths = r.changes.map((c) => c.path + ":" + c.op);
+  assert.deepEqual(paths, ["$.user.name:replace", "$.items[1]:replace", "$.items[2]:remove", "$.extra:add"]);
+  assert.equal(r.summary.add, 1);
+  assert.equal(r.summary.remove, 1);
+  assert.equal(r.summary.replace, 2);
+
+  // 2) 非法标识符 -> 方括号路径（JSONPath 对齐）
+  const esc = d({ textA: s({ "x-y": 2, ok: 3 }), textB: s({ "x-y": 9, ok: 4 }) });
+  assert.deepEqual(esc.changes.map((c) => c.path), ["$['x-y']", "$.ok"]);
+
+  // 3) 等值：equal=true，零变更
+  const same = d({ textA: '{"k":1}', textB: '{"k":1}' });
+  assert.equal(same.equal, true);
+  assert.equal(same.changes.length, 0);
+
+  // 4) 非法 JSON 必须被兜住，且指明是哪一侧
+  const bad = d({ textA: "{bad", textB: "{}" });
+  assert.equal(bad.ok, false);
+  assert.match(String(bad.reason), /A 侧不是合法 JSON/);
+
+  // 5) 类型变化带 typeChange，而不是递归进不同结构
+  const typeChg = d({ textA: '{"a":1}', textB: '{"a":[1]}' });
+  assert.equal(typeChg.changes.length, 1);
+  assert.equal(typeChg.changes[0].typeChange, "number->array");
+
+  // 6) 缺侧直接报错
+  const miss = d({ textB: "{}" });
+  assert.equal(miss.ok, false);
+  assert.match(String(miss.reason), /缺少 fileA 或 textA/);
+
+  // 7) maxChanges 截断：truncated 置位且 totalChanges 给真值
+  const cut = d({ textA: "{}", textB: s({ a: 1, b: 2, c: 3 }), maxChanges: 2 });
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.totalChanges, 3);
+  assert.equal(cut.changes.length, 2);
+
+  // 8) 数组增长走 add
+  const grow = d({ textA: "[1]", textB: "[1,2,3]" });
+  assert.deepEqual(grow.changes.map((c) => c.path + ":" + c.op), ["$[1]:add", "$[2]:add"]);
+});
+
+test("ultra_diff action=json：深嵌套保护 + 注册表接线 + 文本模式不受影响", async () => {
+  const { diffAction } = await import("../lib/ops/tools/files.js");
+  const s = (o) => JSON.stringify(o);
+  const d = (p) => diffAction({ action: "json", ...p });
+
+  // 9) 深度保护：两侧同构 70 层、仅叶子不同 -> 在第 65 层输出截断标记
+  const deep = (v, n) => { let root = { n: v }; for (let i = 0; i < n; i += 1) root = { n: root }; return root; };
+  const deepR = d({ textA: s(deep(1, 70)), textB: s(deep(2, 70)) });
+  assert.equal(deepR.ok, true);
+  assert.ok(deepR.changes.some((c) => String(c.before).includes("超深嵌套已截断")), "70 层应触发深度保护");
+  // 对照：30 层未触上限，应给出真正的叶子路径
+  const ok30 = d({ textA: s(deep(1, 30)), textB: s(deep(2, 30)) });
+  assert.ok(!ok30.changes.some((c) => String(c.before).includes("超深嵌套已截断")), "30 层不应触发保护");
+
+  // 10) 真实注册表接线：走 TOOLS 里的 ultra_diff.execute，确认 action 透传
+  const tool = TOOLS.find((t) => t.name === "ultra_diff");
+  assert.ok(tool, "ultra_diff 应已注册");
+  const viaTool = tool.execute({ action: "json", textA: '{"a":1}', textB: '{"a":2}' });
+  assert.equal(viaTool.ok, true);
+  assert.equal(viaTool.action, "json");
+  assert.equal(viaTool.changes[0].path, "$.a");
+
+  // 11) 回归保护：不传 action 仍是文本行级（旧调用方零改动）
+  const text = tool.execute({ textA: "a\nb\n", textB: "a\nc\n" });
+  assert.equal(text.ok, true);
+  assert.equal(text.action, undefined, "文本模式不应带 action 字段");
+  assert.equal(text.stat.added, 1);
+  assert.equal(text.stat.removed, 1);
+  assert.equal(typeof text.unified, "string");
+});

@@ -213,3 +213,10 @@
 - 关联锚点：A-030（兜底 catch 覆盖度 = 安全网可靠性）
 - 文件：lib/ops/tools/govern.js:33-60；lib/ops/core/audit.js:44-45；test/omnihands.test.mjs 末尾 2 条
 - 反证条件：若 withAudit 的调用方（工具 execute）在上层已检查 auditError 则修复无意义 —— 实测没有，auditError 是唯一入口。
+### A-036 缺口不必自省，「对照外部同类」是更快的发现路径（1.18.32）
+- 触发词：上游对比 / 取长补短 / 社区超越 / 功能差距 / ULTRA-COMPARISON
+- 事实：`ultra_diff` 只做文本行级的缺口，是靠读社区 `dsh-tool-diff` 的 README 发现的，不是读自己代码想出来的。自省容易漏「自己从没做过的事」；对照外部同类清单能直接列出「别人有、我没有」。
+- 做法：先查上游是否还存在（`dsh-ops-ultra` GitHub 搜索 0 结果 = 已死，我们就是继承者），再把当前会话注入的工具面与本地源码逐项比对（37 vs 37 完全一致），最后只对社区逐项判「超越/持平/落后」。
+- 关联锚点：A-030, A-035
+- 文件：docs/UPSTREAM-COMPARISON-2026-12-18.md；lib/ops/tools/files.js diffJson()
+- 反证条件：若某轮对照后发现「社区有的我们全有」，则该轮应转向自省审计（覆盖率/边界）而不是继续对照。

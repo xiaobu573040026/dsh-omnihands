@@ -14,6 +14,67 @@
 
 ---
 
+## [1.18.32] — 2026-12-19
+
+### 一句话
+`ultra_diff` 新增 `action: "json"` —— JSON 路径级比较，直接给出 `$.user.name` / `$.items[1]` 形式的 add/remove/replace，不再只能说「这一行变了」。这是对照社区 `dsh-tool-diff` 后确认的**真实功能差距**，本轮补上。214/214。
+
+### 缺口
+
+`ultra_diff` 只有文本行级比较。对比两个 JSON 时，模型看到的是一行文本差异，**看不出是哪个字段变了** —— 而字段级定位恰恰是配置/API 响应/表格比对最需要的信息。
+
+上游 `dsh-ops-ultra` 已不存在（GitHub 搜索 0 结果）；社区 `dsh-tool-diff` 提供 JSON `# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 路径级比较，这点**确实超越我们**（见 `docs/UPSTREAM-COMPARISON-2026-12-18.md`）。
+
+### 修复
+
+`lib/ops/tools/files.js` 新增 `diffJson()`：
+- 递归比较两个 JSON 值，输出 `# Changelog
+
+本项目遵循 [Keep a Changelog 2.0.0](https://keepachangelog.com/zh-CN/2.0.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+
+> **关于 1.0.0**：本仓库于 **2026-12-15** 重置了提交历史 —— 旧的 tag、release、commit 全部清空，当前代码作为**首个公开版本 v1.0.0** 重新发布。
+> 1.0.0 的能力范围等同于重置前的 1.2.7。此前每一次迭代的过程记录已不再作为版本存在，但**时间线一节保留了完整回溯**（合并了哪两个插件、每一轮修了什么、为什么修）。
+> 从 1.0.0 起，每个版本都会保留 tag + release + 附件，可随时回退（见文末「回退机制」）。
+
+---
+
+ 路径化的 `add` / `remove` / `replace`；
+- 路径转义与 JSONPath 对齐：合法标识符用 `.name`，非法用 `['a.b']`，数组用 `[i]`；
+- 类型变化单独标 `typeChange: "number->array"`，不递归进不同结构；
+- 四条边界：单侧 ≤ 256 KiB、递归深度 ≤ 64（超出输出截断标记）、`maxChanges` 默认 500（超出置 `truncated` 并给 `totalChanges`）、非法 JSON 指明是哪一侧；
+- 纯函数、零依赖、不读盘不联网（输入复用 `diffAction` 的读取逻辑）。
+
+`defs-extra.js` 的 `ultra_diff` 加 `action`（`text` 默认 / `json`）与 `maxChanges` 参数，描述补充语义 diff 说明。**缺省仍是文本行级，旧调用方零改动**。
+
+### 验证（证真 + 证伪 + 回归）
+
+| 🧾 项 | 结果 |
+|---|---|
+| `npm test` | **214/214**（212 + 2）|
+| `npm run test:legacy` | 155/155（持平）|
+| 覆盖率 | 行 **87.45**（87.37→）/ 函数 **84.36**（84.25→）/ 分支 **69.71**（69.53→）；`files.js` 85.71 → **87.05** |
+| 证伪 ① 路径转义改成永远点号 | FAIL 1 → 还原 PASS |
+| 证伪 ② 深度保护改成静默返回 | FAIL 1 → 还原 PASS |
+| 证伪 ③ 类型变化去掉 typeChange | FAIL 1 → 还原 PASS |
+| 回归保护 | 不传 `action` 仍走文本模式，`stat`/`unified` 字段不变 |
+| 5 关门禁 | 全过 exit 0 |
+
+### 回退
+
+`dsh plugin --profile <p> install xiaobu573040026/dsh-omnihands@v1.18.31`；本地 `.tmp-files.bak-1.18.31`、`.tmp-defs-extra.bak-1.18.31`、`.tmp-omnihands-test.bak-1.18.31`。
+
+---
+
 ## [1.18.31] — 2026-12-18
 
 ### 一句话
